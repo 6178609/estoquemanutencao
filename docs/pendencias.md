@@ -23,7 +23,7 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
   - A IP19 nas bases do site é a antiga (out–dez): reenviar a IP19 atual (nov–jan) em Fontes de dados.
 
 - **Fotos e datasheets dos materiais (só almoxarifado desde 16/11)**
-  - Estado (29/11): 630 de 804 fotos baixadas no padrão 1600×1600; 5 conectores na busca (Firecrawl, WebSearch, Tavily, Parallel, Exa); cerca de 550 materiais ainda sem foto (segunda tentativa só REF + fabricante).
+  - Estado (29/11, fim da segunda tentativa): 667 de 901 fotos baixadas no padrão 1600×1600 (234 em lojas que bloqueiam o download, 207 com 3 falhas ou mais: trocar a página por outra com a mesma REF). Todos os materiais do almoxarifado com fabricante e REF já passaram pela segunda tentativa (só REF + fabricante, 5 conectores: Exa, Tavily, Parallel, Firecrawl, WebSearch); a rodada contínua foi desligada. Próximo passo proposto: terceira estratégia pela descrição/PDM com foto Ilustrativa, com o OK do usuário.
     Em 16/11, 1.725 materiais com fabricante e REF ainda não tinham foto.
   - A busca é feita em rodadas manuais: Firecrawl (cerca de 50 buscas por dia, conforme o crédito) e, desde 20/11/2026, também
     a busca web do Claude (sem crédito; melhor para fabricante + REF internacionais). 20/11: 300 buscados (240 pela busca web, 60 pelo Firecrawl), 53 fotos novas (25 pela busca web,
