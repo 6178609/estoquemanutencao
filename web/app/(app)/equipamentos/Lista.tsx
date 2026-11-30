@@ -37,7 +37,8 @@ export function Lista({ c, params }: { c: Contexto; params: Params }) {
   const k = contadores(vis, arv);
   const op = opcoesLista(eqs, f.inativos);
   const pg = paginar(vis, Number(param(params, "pag")) || 1);
-  const semInativos = f.inativos ? 0 : eqs.filter(inativo).length;
+  // inativos que os mesmos filtros trariam (o número acompanha a lista)
+  const semInativos = f.inativos ? 0 : filtrarLista(eqs, { ...f, inativos: true }, arv).filter(inativo).length;
   const temArvore = arv.pai.size > 0;
   const nome = (s: string) => s || "—";
   const nivel = (cod: string) => {

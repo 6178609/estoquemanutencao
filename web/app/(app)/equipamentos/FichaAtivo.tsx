@@ -35,6 +35,8 @@ export async function FichaAtivo({ c, params, eq, cadastra }: { c: Contexto; par
   const porCodigo = new Map(eqs.map((x) => [x.equipamento, x]));
   const [campoEq, docs, est] = await Promise.all([campoDoEquipamento(c), documentosDe(cod), mapaEstoque()]);
   const temOrdens = !!c.b.ordens.dados?.some((o) => o.equipChave === cod);
+  // notas da IW28 sem ordem também abrem o histórico (a ficha da Análise mostra notas e quebras mesmo sem ordem)
+  const temNotas = !!c.b.notas.dados?.some((n) => n.equipChave === cod);
   const temCad = cod in c.cad.equipamentos;
   const info = infoCad(c, cod);
   const tag = e?.campo || campoEq(cod);
@@ -51,11 +53,11 @@ export async function FichaAtivo({ c, params, eq, cadastra }: { c: Contexto; par
       <ArrowLeft className="size-4" /> Voltar à lista
     </Link>
   );
-  if (!e && !temOrdens && !temCad) {
+  if (!e && !temOrdens && !temNotas && !temCad) {
     return (
       <div className="space-y-3">
         {voltarLink}
-        <p className="text-[13.5px] text-texto-3">Equipamento <b>{eq}</b> não encontrado no IH08, nas ordens nem no cadastro do site.</p>
+        <p className="text-[13.5px] text-texto-3">Equipamento <b>{eq}</b> não encontrado no IH08, nas ordens, nas notas nem no cadastro do site.</p>
       </div>
     );
   }
@@ -155,7 +157,7 @@ export async function FichaAtivo({ c, params, eq, cadastra }: { c: Contexto; par
       {/* ordens e notas (a ficha da Análise) */}
       <section aria-labelledby="historico" className="space-y-3">
         <h3 id="historico" className="font-display text-[18px] font-medium">Ordens, notas e componentes</h3>
-        {temOrdens ? <FichaOrdens c={c} sel={cod} nome={nome} campo={tag} est={est} cadastra={cadastra} semTitulo /> : (
+        {temOrdens || temNotas ? <FichaOrdens c={c} sel={cod} nome={nome} campo={tag} est={est} cadastra={cadastra} semTitulo /> : (
           <div className="grid gap-4 lg:grid-cols-2">
             <p className="text-[13.5px] text-texto-3">{c.b.ordens.dados ? "Nenhuma ordem deste equipamento no IW38." : "A base IW38 (ordens) ainda não foi enviada."}</p>
             <Cartao titulo="Componentes vinculados" sub="cadastro do site">

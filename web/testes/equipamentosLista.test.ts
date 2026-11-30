@@ -33,6 +33,8 @@ describe("inativo", () => {
     expect(inativo({ denominacao: "X", statusSistema: "MREL" })).toBe(true);
     expect(inativo({ denominacao: "INATIVADOR", statusSistema: "LIDI" })).toBe(false);
     expect(inativo({ denominacao: "PRENSA" })).toBe(false);
+    // posição vaga: mesma regra da Gestão de ativos
+    expect(inativo({ denominacao: "VAGO POSICAO X", statusSistema: "LIDI" })).toBe(true);
   });
 });
 

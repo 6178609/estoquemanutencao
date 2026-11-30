@@ -24,7 +24,9 @@ export const ABCS = ["A", "B", "C"];
  */
 export function inativo(e: Pick<EquipLista, "denominacao" | "statusSistema">): boolean {
   const st = String(e.statusSistema ?? "").toUpperCase().split(/\s+/);
-  return st.some((s) => STATUS_INATIVO.includes(s)) || /DESATIVAD/.test(chave(e.denominacao ?? ""));
+  // mesma regra do preparo (Gestão de ativos): INAT/MREL ou posição vaga, mais "DESATIVAD" no nome
+  const nome = chave(e.denominacao ?? "");
+  return st.some((s) => STATUS_INATIVO.includes(s)) || /^VAGO\b/.test(nome) || /DESATIVAD/.test(nome);
 }
 
 const abcDe = (e: EquipLista) => {
