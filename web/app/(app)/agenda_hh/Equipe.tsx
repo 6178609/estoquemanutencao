@@ -3,8 +3,11 @@ import { contexto } from "@/lib/wcm/contexto";
 import { descrever } from "@/lib/wcm/filtros";
 import * as hh from "@/lib/wcm/hh";
 import * as ind from "@/lib/wcm/indicadores";
+import { inicioDoMes } from "@/lib/wcm/util";
 
 import { param } from "../execucao/_ui/memo";
+import { Controles } from "../planos/_comum/Controles";
+import { atalhos, fimDoMes, iso, periodo } from "../planos/_comum/params";
 import { EquipeCadastro, MigrarEquipe, type MembroLinha } from "../gestao_hh/EquipeCadastro";
 import { GestaoHh, type PessoaLinha } from "../gestao_hh/GestaoHh";
 
@@ -27,7 +30,9 @@ export async function Equipe({ params, edita }: { params: Record<string, string 
     : equipe.map((p) => ({ np: p.np, nome: p.nome, cargo: p.cargo, especialidade: p.especialidade, centro: p.centroTrabalho, area: p.area,
       turma: p.turma, supervisor: p.supervisor, ativo: true }));
 
-  const { ini, fim } = c.f;
+  // período próprio da sub-aba (eqde/eqate; padrão: mês atual de Brasília) — o Controle de HH não tem a barra de filtros
+  const hoje = c.b.calendario;
+  const [ini, fim] = periodo(params, "eqde", "eqate", [inicioDoMes(hoje), fimDoMes(inicioDoMes(hoje))]);
   const horasSemana = ind.horasSemanaDe(c.cad.metas);
   const disp = hh.disponibilidade(hh.pessoas(equipe, cad, horasSemana), cad, ini, fim);
   const atual = param(params, "eq");
@@ -43,11 +48,13 @@ export async function Equipe({ params, edita }: { params: Record<string, string 
         A equipe da manutenção, a jornada, o % disponível e as ausências de cada pessoa ({descrever(ini, fim)}) — o mesmo cadastro
         usado nas horas disponíveis, em Treinamentos e férias, no Mapa 52 e nos indicadores.
       </p>
+      <Controles controles={[{ tipo: "periodo", de: "eqde", ate: "eqate", valorDe: iso(ini), valorAte: iso(fim), rotulo: "Período",
+        atalhos: atalhos(hoje, ["Este mês", "Mês passado", "Próximo mês", "Ano atual"]) }]} />
       {!doCadastro && equipe.length > 0 && <MigrarEquipe nPlanilha={equipe.length} edita={edita} />}
       <AbasVisao visoes={VISOES} atual={visao} params={params} chave="eq" />
       {visao === "Cadastro"
         ? <EquipeCadastro membros={membros} edita={edita} doCadastro={doCadastro} />
-        : <GestaoHh visao={visao} pessoas={linhas} ausencias={hh.ausencias(cad).map((a) => ({ ...a }))} hoje={c.b.calendario} ini={ini} fim={fim}
+        : <GestaoHh visao={visao} pessoas={linhas} ausencias={hh.ausencias(cad).map((a) => ({ ...a }))} hoje={hoje} ini={ini} fim={fim}
           edita={edita} horasSemana={horasSemana} tipos={hh.TIPOS_AUSENCIA} />}
     </div>
   );

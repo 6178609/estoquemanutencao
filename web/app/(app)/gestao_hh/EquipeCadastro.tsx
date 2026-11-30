@@ -32,7 +32,7 @@ export function MigrarEquipe({ nPlanilha, edita }: { nPlanilha: number; edita: b
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [ocupado, iniciar] = useTransition();
   const passar = () => {
-    if (!confirm(`Passar as ${nPlanilha} pessoas da última planilha para o cadastro da Gestão de HH? Depois disso a planilha não precisa mais ser enviada.`)) return;
+    if (!confirm(`Passar as ${nPlanilha} pessoas da última planilha para o cadastro da equipe? Depois disso a planilha não precisa mais ser enviada.`)) return;
     iniciar(async () => {
       const r = await passarEquipeParaCadastro();
       setMsg(r.ok ? { tipo: "ok", texto: r.msg } : { tipo: "erro", texto: r.erro });
