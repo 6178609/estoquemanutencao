@@ -128,3 +128,18 @@ describe("export antigo do IH08 (só as 5 primeiras colunas)", () => {
     expect(e.valorAquisicao).toBe(1234.5);
   });
 });
+
+describe("busca pelo nome do ativo (erro relatado em 30/11/2026)", () => {
+  const eq = (equipamento: string, denominacao: string, campo = "") => ({ equipamento, denominacao, campo, statusSistema: "LIDI" });
+  const base = [eq("90011404", "PRENSA XY 05 - SISTEMA DE ESTRUTURA", "90001473"), eq("90021400", "PRENSA XY 14 - SISTEMA DE CONTROLE", "90002000"),
+    eq("90031400", "PRENSA XY 140 - BASE")];
+  const busca = (q: string) => filtrarLista(base, { ...lerFiltroLista({}), q }).map((e) => e.equipamento);
+  it("número do nome não casa no meio de código ou TAG", () => {
+    expect(busca("PRENSA XY 14")).toEqual(["90021400", "90031400"]);
+    expect(busca("prensa xy 05")).toEqual(["90011404"]);
+  });
+  it("código do SAP inteiro ou parte com 5+ dígitos continua achando", () => {
+    expect(busca("90011404")).toEqual(["90011404"]);
+    expect(busca("11404")).toEqual(["90011404"]);
+  });
+});

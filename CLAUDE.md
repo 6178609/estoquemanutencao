@@ -156,7 +156,7 @@
 ## Equipamentos repaginados (pedido do usuário, 30/11/2026)
 - Aba `equipamentos` com 4 sub-abas: **Equipamentos** (padrão: lista do IH08 inteiro, `app/(app)/equipamentos/Lista.tsx`), Gestão de
   ativos (gráficos de sempre; `?visao=Gestão de ativos&eq=` e `?at=` levam à biblioteca), Cadastro de equipamentos e Análise pelas ordens.
-- Lista: busca (código, denominação, TAG = Campo de ordenação do IH08, nº inventário) e filtros no servidor pelo endereço (`lq`, `labc`,
+- Lista: busca (código, denominação, TAG = Campo de ordenação do IH08, nº inventário; cada termo casa com o começo de uma palavra — "PAN STONE 14" não traz a 05 —, código com 5+ dígitos também no meio, `casaTermos`) e filtros no servidor pelo endereço (`lq`, `labc`,
   `lloc`, `lcc`, `lsis`/`lusu` por palavra do status, `lniv` raiz/filho, `linat`), 50 por página; contadores (total, A, B/C, sem ABC, sem
   TAG). **Inativo** = status do sistema com INAT (ou MREL), posição "VAGO…" (como na Gestão de ativos) ou "DESATIVAD" na denominação: escondido por padrão, "Mostrar inativos" + selo.
 - Árvore do ativo pelo "Equipamento superior" (pai inexistente ou o próprio = raiz; ciclo não trava, o caminho para e avisa).
