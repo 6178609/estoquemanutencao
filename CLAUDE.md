@@ -49,6 +49,12 @@
 - **Cadastro de material:** aprovadores marcados em Usuários (Almoxarifado / PCM); Terceiro nunca aprova; só aprova quem vê a
   aba (regras em `web/lib/cadastroMaterial/`).
 
+## Abas excluídas (pedido do usuário, 30/11/2026)
+- Saíram do site: Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades, Mão de obra e backlog
+  e Gerenciador de HH (`ABAS_EXCLUIDAS` em `web/lib/navegacao.ts`; ficam fora mesmo marcadas na lista de um usuário; o endereço
+  antigo leva ao Painel). O cadastro da equipe e as ausências (`hh_disponibilidade.json`) continuam valendo para Controle de HH,
+  Treinamentos e férias, Mapa 52 e indicadores; férias e treinamentos seguem lançados em Treinamentos e férias.
+
 ## Controle de HH (aba `agenda_hh`, pedido do usuário, 19/11/2026)
 - Recria no site o antigo "Controle de HH | PCM" (Cloudflare Workers), com 5 sub-abas: Horas disponíveis, Programação,
   Comparativo, Cobertura e Calendário. Regras em `web/lib/agendaHh/regras.ts` (dias úteis seg–sex, disponível = dias úteis ×

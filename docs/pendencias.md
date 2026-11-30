@@ -12,15 +12,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
   - Em aberto: o usuário exportar as listas de tarefas de EQUIPAMENTO ("E") no mesmo formato (só as gerais vieram); conferir
     uma amostra dos códigos pela referência antes de confirmar em massa; confirmar as sugestões de correspondência.
 
-- **Programação de paradas (GAL1 Componentes)** — spec `docs/superpowers/specs/2026-11-10-programacao-paradas-design.md`,
-  plano `docs/superpowers/plans/2026-11-10-programacao-paradas.md`.
-  - Publicadas: parte 1 (leitura, motor R1–R15, 11 conferências, aba com Programação, Verificação e "Fora das classes") e
-    parte 2 (calendário do mês com impressão, Saldo HH, Campos por dia, Ativos sem HH, Excel), com o motor ~10x mais rápido.
-  - Em aberto: parte 3 (edição, Parâmetros, histórico) e parte 4 (IW38 backlog, IW32 CSV/VBS), cada uma revisada pelo
-    Opus e publicada.
-  - Ocupação da semana anterior: prensa/Pellet/mesma máquina na semana que começou antes de hoje.
-  - Confirmar com o planejador se EMPILHADEIRA, BANHEIRO, PINHEIRO e FORNO TÚNEL entram na programação de Componentes.
-  - A IP19 nas bases do site é a antiga (out–dez): reenviar a IP19 atual (nov–jan) em Fontes de dados.
+- **Abas excluídas (30/11):** Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades,
+  Mão de obra e backlog e Gerenciador de HH. Sem o Gerenciador de HH, a equipe e as ausências que não são férias/treinamento
+  ficam como estão (não há mais tela para editar): decidir com o usuário se a edição da equipe vai para outra aba.
 
 - **Fotos e datasheets dos materiais (só almoxarifado desde 16/11)**
   - Estado (29/11, fim da segunda tentativa): 667 de 901 fotos baixadas no padrão 1600×1600 (234 em lojas que bloqueiam o download, 207 com 3 falhas ou mais: trocar a página por outra com a mesma REF). Todos os materiais do almoxarifado com fabricante e REF já passaram pela segunda tentativa (só REF + fabricante, 5 conectores: Exa, Tavily, Parallel, Firecrawl, WebSearch); a rodada contínua foi desligada. Próximo passo proposto: terceira estratégia pela descrição/PDM com foto Ilustrativa, com o OK do usuário.

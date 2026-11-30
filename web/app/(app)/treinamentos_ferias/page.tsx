@@ -61,7 +61,7 @@ export default async function TreinamentosFerias(props: { searchParams: Promise<
   const params = await props.searchParams;
   const c = await contexto(params);
   const cab = <Cabecalho titulo="Treinamentos e férias," destaque="o planejamento da equipe." sobre="Gestão de HH"
-    subtitulo="Férias e treinamentos de cada pessoa da equipe, lançados aqui ou na Gestão de HH (o mesmo cadastro): tiram horas da capacidade, aparecem na programação semanal e controlam as reciclagens." />;
+    subtitulo="Férias e treinamentos de cada pessoa da equipe, lançados aqui (cadastro da equipe): tiram horas da capacidade, aparecem na programação semanal e controlam as reciclagens." />;
   const edita = podeEditar(u);
   const cad = c.cad.hh;
   const hoje = c.b.calendario;
@@ -86,7 +86,7 @@ export default async function TreinamentosFerias(props: { searchParams: Promise<
       <PaginaWcm barra={barra(c)} dimensoes={false}>
         {cab}
         <p className="rounded-cartao border border-borda bg-superficie-2 px-5 py-4 text-[14px] text-texto-2">
-          Nenhuma pessoa na equipe. Cadastre a equipe na aba <b>Gerenciador de HH</b> (visão Equipe).
+          Nenhuma pessoa na equipe cadastrada.
         </p>
       </PaginaWcm>
     );

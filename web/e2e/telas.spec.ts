@@ -4,7 +4,7 @@ import { entrarNaDemo, telaAbriu } from "./apoio";
 
 // as telas mais usadas: cada uma abre, sem erro na página e sem bloqueio da CSP
 const TELAS = ["/", "/painel", "/estoque", "/ordens", "/equipamentos", "/mro", "/indicadores_sim", "/indicadores_sim?visao=roadmap", "/indicadores_sim?visao=causas",
-  "/confiabilidade", "/mao_de_obra?visao=Apontamentos (IW47)", "/saude", "/planos", "/planos?vista=mapa", "/mapa52", "/confiabilidade_tipos", "/confiabilidade?visao=Por tipo de ordem", "/cartao", "/cadastro_material", "/custos", "/custos?cmes=2026-01", "/dados", "/metas"];
+  "/confiabilidade", "/saude", "/planos", "/planos?vista=mapa", "/mapa52", "/confiabilidade_tipos", "/confiabilidade?visao=Por tipo de ordem", "/cadastro_material", "/custos", "/custos?cmes=2026-01", "/dados", "/metas"];
 
 test("telas principais abrem sem erro", async ({ page }) => {
   const erros = await entrarNaDemo(page);
@@ -127,14 +127,16 @@ test("requisições: o filtro Pessoas (requisições) também vale na aba e põe
   expect(erros).toEqual([]);
 });
 
-test("fontes de dados e menu: sem rolagem lateral em 390 px; Qualidade dos dados no menu", async ({ page }) => {
+test("fontes de dados e menu: sem rolagem lateral em 390 px; abas excluídas fora do menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const erros = await entrarNaDemo(page);
   await telaAbriu(page, "/dados");
   const sobra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(sobra).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByRole("link", { name: "Qualidade dos dados" }).first()).toBeAttached();
+  await expect(page.getByRole("link", { name: "Fontes de dados" }).first()).toBeAttached();
+  await expect(page.getByRole("link", { name: "Qualidade dos dados" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Cartão de crédito" })).toHaveCount(0);
   expect(erros).toEqual([]);
 });
 

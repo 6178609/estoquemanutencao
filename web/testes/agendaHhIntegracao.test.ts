@@ -106,13 +106,13 @@ describe("integração com as bases", () => {
 describe("acesso à aba", async () => {
   const { podeVer, ABAS_BASICAS } = await import("@/lib/auth/acesso");
   const { GRUPOS } = await import("@/lib/navegacao");
-  it("entra no padrão de Líder e Analista, não no de Manutentor/Terceiro; fica no grupo da Gestão de HH", () => {
+  it("entra no padrão de Líder e Analista, não no de Manutentor/Terceiro; fica no grupo Planejamento", () => {
     expect(podeVer({ login: "l", funcao: "lider" }, "agenda_hh")).toBe(true);
     expect(podeVer({ login: "a", funcao: "analista" }, "agenda_hh")).toBe(true);
     expect(podeVer({ login: "m", funcao: "manutentor" }, "agenda_hh")).toBe(false);
     expect(podeVer({ login: "t", funcao: "terceiro", abas: ["agenda_hh"] }, "agenda_hh")).toBe(true);
     expect(ABAS_BASICAS.has("agenda_hh")).toBe(false);
-    const g = GRUPOS.find((x) => x.abas.some((a) => a.id === "gestao_hh"));
+    const g = GRUPOS.find((x) => x.titulo === "Planejamento");
     expect(g?.abas.find((a) => a.id === "agenda_hh")).toMatchObject({ titulo: "Controle de HH", rota: "/agenda_hh" });
   });
 });
