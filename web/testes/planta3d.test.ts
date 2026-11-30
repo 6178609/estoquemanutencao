@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { fabricaDemo, lugarDemo, pecasDemo } from "@/lib/planta3d/demo";
-import { aplicarSalvos, layoutFinal, montarLayout, PREDIOS_CONFIG, PREFIXO_GALPAO, tamanhoIlha, validarPosicao, validarPredio, type Predio } from "@/lib/planta3d/layout";
+import {
+  aplicarSalvos, layoutFinal, montarLayout, PREDIOS_CONFIG, predioDaArea, prediosFinais, PREFIXO_GALPAO, tamanhoIlha, validarPosicao, validarPredio, type Predio,
+} from "@/lib/planta3d/layout";
 import { TOKENS } from "@/lib/planta3d/paleta";
 import {
-  buscarAtivos, detalhar, etapasDaOrdem, formaDe, indexar, lerPeriodo, LIMITES, lugaresDosEquipamentos, mtbfMttr, nomeArea, nomeGalpao, ordemAberta, ordemMaisCritica, resumir, rodapeDaArea,
+  agregarAreas, buscarAtivos, detalhar, etapasDaOrdem, formaDe, indexar, lerPeriodo, LIMITES, lugaresDosEquipamentos, mtbfMttr, nomeArea, nomeGalpao, ordemAberta, ordemMaisCritica, resumir, rodapeDaArea,
   SEM_GALPAO, SEM_LOCAL, semaforo, type EntradaPlanta, type QuebraPlanta,
 } from "@/lib/planta3d/regras";
 import type { Equipamento, Nota, Operacao, Ordem } from "@/lib/wcm/preparo";
@@ -120,7 +122,7 @@ describe("resumo da planta", () => {
     expect(r.totais[""].quebras).toBe(2);
     expect(r.totais.GAL1.quebras).toBe(1);
     expect(r.totais.GAL1.mtbf).toBe(30);
-    expect(r.galpoes.at(-1)).toBe(SEM_GALPAO);
+    expect(r.grupos.at(-1)).toBe(SEM_GALPAO);
   });
   it("sem permissão de valores, sem custo", () => {
     expect(resumir(e, 30, false).areas.every((a) => a.custo === null)).toBe(true);
@@ -162,19 +164,41 @@ describe("layout: prédios e ilhas", () => {
     { nome: "A1", galpao: "GAL1", equipamentos: 9, maquinas: Array(9).fill(null) },
     { nome: "A2", galpao: "GAL1", equipamentos: 2, maquinas: Array(2).fill(null) },
     { nome: "B1", galpao: "NOVO", equipamentos: 4, maquinas: Array(4).fill(null) },
+    { nome: "DRY BLEND 2", galpao: "GAL1", equipamentos: 1, maquinas: [null] },
     { nome: "S", galpao: SEM_GALPAO, equipamentos: 1, maquinas: [null] },
   ];
-  const cfg: Predio[] = [{ galpao: "GAL1", nome: "Bloco", x: 0, z: 0, largura: 40, profundidade: 30, rotacao: 0 }];
-  it("ilhas dentro do prédio configurado; galpão sem configuração ganha prédio automático; sem galpão fica fora", () => {
+  const cfg: Predio[] = [
+    { galpao: "P1", nome: "Bloco", x: 0, z: 0, largura: 40, profundidade: 30, rotacao: 0, localizacoes: ["GAL1"] },
+    { galpao: "RES", nome: "Resíduos", x: 100, z: 0, largura: 20, profundidade: 20, rotacao: 0, palavras: ["DRY BLEND", "RESIDUO"] },
+    { galpao: "CEN", nome: "Prédio", x: -100, z: 0, largura: 20, profundidade: 20, rotacao: 0, apoio: true },
+  ];
+  it("área → prédio: palavra-chave antes da Localização (palavra inteira), senão sem prédio", () => {
+    expect(predioDaArea("DRY BLEND 2", "GAL1", cfg)).toBe("RES");
+    expect(predioDaArea("Resíduos sólidos", "GAL9", cfg)).toBe("RES");
+    expect(predioDaArea("A1", "gal1", cfg)).toBe("P1");
+    expect(predioDaArea("B1", "NOVO", cfg)).toBeNull();
+    expect(predioDaArea("PALETES", "", PREDIOS_CONFIG)).toBe("OUTROS"); // "ETE" não casa no meio da palavra
+    expect(predioDaArea("ETE - BOMBAS", "", PREDIOS_CONFIG)).toBe("ETE");
+    expect(predioDaArea("SUBESTAÇÃO 1", "", PREDIOS_CONFIG)).toBe("GERADOR");
+    expect(predioDaArea("ALMOXARIFADO", "GAL2", PREDIOS_CONFIG)).toBe("ALMOX");
+    expect(predioDaArea("LINHA 3", "GAL2", PREDIOS_CONFIG)).toBe("GAL2");
+    expect(predioDaArea("LINHA 3", "GAL9", cfg)).toBeNull(); // sem ponto "Outros" configurado
+  });
+  it("ilhas dentro do prédio; sem prédio e sem galpão ficam fora; prédios sem área aparecem", () => {
     const l = montarLayout(areas, cfg);
     const a1 = l.ilhas.find((i) => i.area === "A1")!;
-    expect(a1.galpao).toBe("GAL1");
+    expect(a1.galpao).toBe("P1");
     expect(Math.abs(a1.x) + a1.largura / 2).toBeLessThanOrEqual(20);
     expect(Math.abs(a1.z) + a1.profundidade / 2).toBeLessThanOrEqual(15);
-    expect(l.ilhas.some((i) => i.area === "S")).toBe(false);
-    const novo = l.predios.find((p) => p.galpao === "NOVO")!;
-    expect(novo.x - novo.largura / 2).toBeGreaterThan(20); // à direita do configurado
-    expect(l.predios).toHaveLength(2);
+    expect(l.ilhas.find((i) => i.area === "DRY BLEND 2")?.galpao).toBe("RES");
+    expect(l.ilhas.some((i) => i.area === "S" || i.area === "B1")).toBe(false);
+    expect(l.predios.map((p) => p.galpao).sort()).toEqual(["CEN", "P1", "RES"]);
+  });
+  it("sem nenhum prédio configurado: um prédio automático por Localização", () => {
+    const l = montarLayout(areas, []);
+    expect(l.predios.map((p) => p.galpao).sort()).toEqual(["GAL1", "NOVO"]);
+    const novo = l.predios.find((p) => p.galpao === "NOVO")!, gal1 = l.predios.find((p) => p.galpao === "GAL1")!;
+    expect(novo.x - novo.largura / 2).toBeGreaterThan(gal1.x + gal1.largura / 2);
   });
   it("prédio girado leva as ilhas junto", () => {
     const g = montarLayout(areas.slice(0, 1), [{ ...cfg[0], rotacao: 90 }]).ilhas[0];
@@ -185,36 +209,46 @@ describe("layout: prédios e ilhas", () => {
   it("tamanho da ilha cresce com as máquinas", () => {
     expect(tamanhoIlha(1).largura).toBeLessThan(tamanhoIlha(12).largura);
   });
-  it("configuração padrão: prédios da estimativa inicial, incluindo os de apoio", () => {
-    expect(PREDIOS_CONFIG.map((p) => p.galpao)).toEqual(expect.arrayContaining(["GAL1", "GAL2", "GAL3", "UTIL", "ADMIN", "F26"]));
-    expect(PREDIOS_CONFIG.filter((p) => p.apoio).length).toBeGreaterThan(0);
+  it("configuração marcada pelo usuário: galpões, almoxarifado, Fase 1 hibernada, ETE, resíduos, gerador, grupos e ponto Outros; sem sobreposição", () => {
+    const principais = PREDIOS_CONFIG.filter((p) => !p.apoio && !p.membroDe);
+    expect(principais.map((p) => p.galpao)).toEqual(["GAL1", "GAL2", "GAL3", "ALMOX", "FASE1", "ETE", "RESIDUOS", "GERADOR", "UTIL", "ADMIN", "OUTROS"]);
+    expect(PREDIOS_CONFIG.find((p) => p.galpao === "FASE1")?.hibernado).toBe(true);
+    for (const l of ["DESEN", "SRI", "F26", "0001"]) expect(PREDIOS_CONFIG.some((p) => p.localizacoes?.includes(l)), l).toBe(false);
+    for (const [i, a] of PREDIOS_CONFIG.entries()) for (const b of PREDIOS_CONFIG.slice(i + 1)) {
+      const sobrepoe = Math.abs(a.x - b.x) * 2 < a.largura + b.largura && Math.abs(a.z - b.z) * 2 < a.profundidade + b.profundidade;
+      expect(sobrepoe, `${a.galpao} × ${b.galpao}`).toBe(false);
+    }
   });
-  it("validação: encaixa na grade, gira em 90°, recusa fora dos limites", () => {
+  it("validação: encaixa na grade, gira em 90°, recusa fora dos limites; listas do prédio em maiúsculas", () => {
     expect(validarPosicao({ area: " a1 ", galpao: "gal1", x: "10,4", z: 3.6, largura: 8.2, profundidade: 6, rotacao: 95 }))
       .toEqual({ area: "A1", galpao: "GAL1", x: 10, z: 4, largura: 8, profundidade: 6, rotacao: 90 });
     expect(validarPosicao({ area: "A", x: 9999, z: 0, largura: 8, profundidade: 6 })).toBeNull();
     expect(validarPosicao({ area: "A", x: 0, z: 0, largura: 1, profundidade: 6 })).toBeNull();
     expect(validarPosicao({ area: "", x: 0, z: 0, largura: 8, profundidade: 6 })).toBeNull();
     expect(validarPosicao("x")).toBeNull();
-    expect(validarPredio({ galpao: "gal9", nome: "", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: -90 }))
-      .toEqual({ galpao: "GAL9", nome: "GAL9", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: 270 });
+    expect(validarPredio({ galpao: "gal9", nome: "", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: -90, localizacoes: [" gal3 ", "gal3", 7], hibernado: true }))
+      .toEqual({ galpao: "GAL9", nome: "GAL9", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: 270, localizacoes: ["GAL3", "7"], hibernado: true });
     expect(validarPredio({ galpao: "G", x: 0, z: 0, largura: 2, profundidade: 40 })).toBeNull();
   });
-  it("salvos por cima: ilha e prédio do cadastro; salvo de área que sumiu é ignorado", () => {
-    const salvos = { A2: { galpao: "GAL1", x: 5, z: 5, largura: 6, profundidade: 6, rotacao: 0 }, SUMIU: { x: 1, z: 1, largura: 6, profundidade: 6 },
-      [`${PREFIXO_GALPAO}NOVO`]: { nome: "Galpão novo", x: 200, z: 0, largura: 40, profundidade: 40, rotacao: 0 } };
+  it("salvos por cima: ilha e prédio do cadastro; associação nova leva a área ao prédio; salvo de área que sumiu é ignorado", () => {
+    const salvos = { A2: { galpao: "P1", x: 5, z: 5, largura: 6, profundidade: 6, rotacao: 0 }, SUMIU: { x: 1, z: 1, largura: 6, profundidade: 6 },
+      B1: { galpao: "P1", x: 7, z: 7, largura: 6, profundidade: 6 },
+      [`${PREFIXO_GALPAO}NOVOP`]: { nome: "Galpão novo", x: 200, z: 0, largura: 40, profundidade: 40, rotacao: 0, localizacoes: ["NOVO"] } };
     const l = layoutFinal(areas, salvos, cfg);
     expect(l.ilhas.find((i) => i.area === "A2")).toMatchObject({ x: 5, z: 5 });
     expect(l.ilhas.some((i) => i.area === "SUMIU")).toBe(false);
-    expect(l.predios.find((p) => p.galpao === "NOVO")).toMatchObject({ nome: "Galpão novo", x: 200 });
+    expect(l.predios.find((p) => p.galpao === "NOVOP")).toMatchObject({ nome: "Galpão novo", x: 200 });
     const b1 = l.ilhas.find((i) => i.area === "B1")!;
-    expect(b1.x).toBeGreaterThan(180);
+    expect(b1.galpao).toBe("NOVOP");
+    expect(b1.x).toBeGreaterThan(180); // a posição gravada em P1 não vale mais: grade do prédio novo
+    expect(prediosFinais({ [`${PREFIXO_GALPAO}P1`]: { oculto: true } }, cfg).some((p) => p.galpao === "P1")).toBe(false);
     expect(aplicarSalvos({ predios: [], ilhas: [] }, null)).toEqual({ predios: [], ilhas: [] });
   });
 });
 
 describe("demonstração e paleta", () => {
-  it("fábrica fictícia: 2 galpões, áreas pela família do equipamento; componente segue a máquina", () => {
+  it("fábrica fictícia: áreas pela família do equipamento (uma no ponto Outros); componente segue a máquina", () => {
+    expect(lugarDemo("Máquina de corte 02")).toEqual({ area: "CORTE", galpao: "DESEN" });
     expect(lugarDemo("Prensa hidráulica 01")).toEqual({ area: "PRENSAS", galpao: "GAL1" });
     expect(lugarDemo("Motor elétrico - Forno de vulcanização 02")).toEqual({ area: "VULCANIZAÇÃO", galpao: "GAL2" });
     const e = fabricaDemo({ ...entrada(), equipamentos: [eq("9", { denominacao: "Injetora 01" }), eq("10", { superior: "9", denominacao: "Sensor" })],
@@ -268,5 +302,29 @@ describe("rodapé: acompanhamento e abas", () => {
     expect(r.pecas[1]).toMatchObject({ armarios: ["UBM-01"], preco: null, estoque: 3 });
     expect(rodapeDaArea(e, "PRENSAS", 30, { ...pecas, preco: (m) => (m === "M1" ? 12.5 : null) }).pecas[1].preco).toBe(12.5);
     expect(rodapeDaArea(e, "PRENSAS", 30, null).pecas).toEqual([]);
+  });
+});
+
+describe("ponto Outros e agregado", () => {
+  it("o que não tem prédio vai para o ponto Outros (DESEN, SRI, F26, 0001, vazio); grupos Utilidades e Anexos", () => {
+    for (const loc of ["DESEN", "SRI", "F26", "0001", ""]) expect(predioDaArea("QUALQUER", loc, PREDIOS_CONFIG), loc).toBe("OUTROS");
+    expect(predioDaArea("CASA DE BOMBAS", "UTIL", PREDIOS_CONFIG)).toBe("UTIL");
+    expect(predioDaArea("RECEPÇÃO", "ADMIN", PREDIOS_CONFIG)).toBe("ADMIN");
+    expect(predioDaArea("LINHA 9", "GAL3", PREDIOS_CONFIG)).toBe("GAL3");
+    const l = montarLayout([{ nome: "X", galpao: "SRI", equipamentos: 2, maquinas: [], predio: "OUTROS" }], PREDIOS_CONFIG);
+    expect(l.ilhas).toEqual([]); // o ponto não recebe ilhas
+    expect(PREDIOS_CONFIG.filter((p) => p.membroDe).map((p) => p.membroDe).sort()).toEqual(["ADMIN", "UTIL", "UTIL"]);
+  });
+  it("detalhe agregado de várias áreas e resumo agregado (pior situação, somas)", () => {
+    const e = entrada();
+    const d = detalhar(e, { nome: "Outros", areas: ["PRENSAS", "UTILIDADES", "NAO EXISTE"] }, 30, true)!;
+    expect(d.nome).toBe("Outros");
+    expect(d.numeros.quebras).toBe(2);
+    expect(d.galpao).toBe("2 localizações");
+    expect(detalhar(e, { nome: "Outros", areas: ["NAO EXISTE"] }, 30, true)).toBeNull();
+    expect(rodapeDaArea(e, { nome: "Outros", areas: ["PRENSAS", "UTILIDADES"] }, 30, null).totalOrdens).toBe(2);
+    const r = resumir(e, 30, true);
+    const ag = agregarAreas("Outros", "2 localizações", "OUTROS", r.areas.filter((a) => a.nome === "PRENSAS" || a.nome === "UTILIDADES"));
+    expect(ag).toMatchObject({ situacao: "vermelho", quebras: 2, maquinas: [] });
   });
 });

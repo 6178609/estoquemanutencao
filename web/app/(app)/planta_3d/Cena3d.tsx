@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentRef } from "react";
+import type { ComponentRef, MutableRefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
-import { Html, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { BoxGeometry, Color, CylinderGeometry, ConeGeometry, Euler, Matrix4, MOUSE, Quaternion, TOUCH, Vector3 } from "three";
 import type { BufferGeometry, InstancedMesh } from "three";
 
 import { CURVA, DURACAO } from "@/lib/movimento";
-import { CONTEXTO, tamanhoIlha, type Posicao, type Predio, type Retangulo } from "@/lib/planta3d/layout";
+import { CONTEXTO, PREFIXO_GRUPO, tamanhoIlha, type Posicao, type Predio, type Retangulo } from "@/lib/planta3d/layout";
 import { corSituacao, lerPaletaPlanta, type PaletaPlanta } from "@/lib/planta3d/paleta";
 import type { AreaResumo, Forma } from "@/lib/planta3d/regras";
 
@@ -42,26 +42,87 @@ const FOV = 28;
 const ALTURA_PISO = 0.3, ALTURA_PAREDE = 1.8, ESPESSURA = 0.35, ALTURA_ILHA = 0.28, ESPACO_MAQ = 2.6;
 const rad = (g: number) => (g * Math.PI) / 180;
 
+/** Rótulo sobre a cena (DOM por cima do canvas, posicionado a cada quadro pela projeção do ponto 3D). */
+interface Rotulo { id: string; x: number; y: number; z: number; texto: string; apoio?: string; tipo: "predio" | "ilha" }
+type MapaRotulos = MutableRefObject<Map<string, HTMLDivElement | null>>;
+
+/** Ponto do prédio/ilha girado: (lx, lz) no sistema local → planta. */
+function noMundo(cx: number, cz: number, lx: number, lz: number, graus: number): [number, number] {
+  const r = rad(-graus);
+  return [cx + lx * Math.cos(r) + lz * Math.sin(r), cz - lx * Math.sin(r) + lz * Math.cos(r)];
+}
+
 export function Cena3d(props: Props) {
+  const [sobre, setSobre] = useState<string | null>(null);
+  const mapa = useRef(new Map<string, HTMLDivElement | null>());
+  // rótulos: os prédios (fora os de apoio) e a área escolhida ou sob o mouse — DOM comum, sem portal dentro do canvas
+  const rotulos = useMemo<Rotulo[]>(() => {
+    const out: Rotulo[] = props.predios.filter((p) => !p.apoio && !p.membroDe).map((p) => {
+      if (p.ponto) {
+        const n = props.areas.get(PREFIXO_GRUPO + p.galpao);
+        return { id: `p:${p.galpao}`, x: p.x, y: 7.2, z: p.z, texto: p.nome, apoio: n ? `${n.galpao}` : "nenhuma área", tipo: "ilha" as const };
+      }
+      const [x, z] = noMundo(p.x, p.z, -p.largura / 2 + 1, -p.profundidade / 2, p.rotacao);
+      return { id: `p:${p.galpao}`, x, y: ALTURA_PISO + ALTURA_PAREDE + 1.6, z, texto: p.nome, tipo: "predio" as const };
+    });
+    for (const nome of new Set([props.selecionada, sobre].filter((x): x is string => !!x))) {
+      const i = props.ilhas.find((x) => x.area === nome), a = props.areas.get(nome);
+      if (!i || !a) continue;
+      const [x, z] = noMundo(i.x, i.z, 0, -i.profundidade / 2, i.rotacao);
+      out.push({ id: `i:${nome}`, x, y: 3.4, z, texto: a.nome, apoio: a.outras > 0 ? `+${a.outras} máq.` : undefined, tipo: "ilha" });
+    }
+    return out;
+  }, [props.predios, props.ilhas, props.areas, props.selecionada, sobre]);
   return (
-    <Canvas
-      shadows
-      frameloop="demand"
-      dpr={[1, 2]}
-      camera={{ position: [80, 70, 80], fov: FOV, near: 0.5, far: 4000 }}
-      gl={{ antialias: true }}
-      style={{ position: "absolute", inset: 0 }}
-      aria-label="Planta 3D da fábrica"
-      onCreated={({ gl }) => {
-        gl.domElement.addEventListener("webglcontextlost", (e) => {
-          e.preventDefault();
-          props.aoPerderContexto();
-        });
-      }}
-    >
-      <Conteudo {...props} />
-    </Canvas>
+    <div style={{ position: "absolute", inset: 0 }}>
+      <Canvas
+        shadows
+        frameloop="demand"
+        dpr={[1, 2]}
+        camera={{ position: [80, 70, 80], fov: FOV, near: 0.5, far: 4000 }}
+        gl={{ antialias: true }}
+        style={{ position: "absolute", inset: 0 }}
+        aria-label="Planta 3D da fábrica"
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener("webglcontextlost", (e) => {
+            e.preventDefault();
+            props.aoPerderContexto();
+          });
+        }}
+      >
+        <Conteudo {...props} sobre={sobre} setSobre={setSobre} rotulos={rotulos} mapa={mapa} />
+      </Canvas>
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {rotulos.map((r) => (
+          <div key={r.id} ref={(el) => { mapa.current.set(r.id, el); }} className="absolute left-0 top-0 will-change-transform"
+            style={{ transform: "translate(-9999px, -9999px)", zIndex: r.tipo === "ilha" ? 2 : 1 }}>
+            <div className={r.tipo === "ilha" ? "-translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-borda bg-superficie px-2 py-1 text-[11.5px] font-semibold text-texto shadow-[var(--sombra-1)]"
+              : "flex -translate-y-full items-center gap-1.5 whitespace-nowrap rounded-lg bg-superficie px-2 py-1 text-[12px] font-semibold text-texto shadow-[var(--sombra-1)]"}>
+              {r.tipo === "predio" && <span className="inline-block size-2 rounded-sm" style={{ background: "var(--tinta)" }} />}
+              {r.texto}{r.apoio && <span className="font-normal text-texto-3"> · {r.apoio}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
+}
+
+/** Põe cada rótulo no ponto da tela onde o seu ponto 3D aparece (roda a cada quadro desenhado). */
+function Rotulos({ rotulos, mapa }: { rotulos: Rotulo[]; mapa: MapaRotulos }) {
+  const { camera, size, invalidate } = useThree();
+  useEffect(() => { invalidate(); }, [rotulos, invalidate]);
+  const v = useMemo(() => new Vector3(), []);
+  useFrame(() => {
+    for (const r of rotulos) {
+      const el = mapa.current.get(r.id);
+      if (!el) continue;
+      v.set(r.x, r.y, r.z).project(camera);
+      const fora = v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2;
+      el.style.transform = fora ? "translate(-9999px, -9999px)" : `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`;
+    }
+  });
+  return null;
 }
 
 /** Curva de Bézier cúbica (x → y), para a câmera seguir os tokens de movimento do site. */
@@ -81,7 +142,8 @@ function bezier([x1, y1, x2, y2]: readonly number[], t: number): number {
 
 type Controles = ComponentRef<typeof OrbitControls>;
 
-function Conteudo(props: Props) {
+function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: string | null) => string | null) => void; rotulos: Rotulo[]; mapa: MapaRotulos }) {
+  const { sobre, setSobre } = props;
   const { predios, ilhas, areas, selecionada, foco, comando } = props;
   const [pal, setPal] = useState<PaletaPlanta>(() => lerPaletaPlanta());
   // tema do site (se um dia houver escuro): relê os tokens quando data-tema muda
@@ -158,7 +220,8 @@ function Conteudo(props: Props) {
   // área selecionada: a câmera vai até ela (com o painel aberto, o alvo anda para a direita)
   useEffect(() => {
     if (!selecionada) return;
-    const ilha = ilhas.find((i) => i.area === selecionada);
+    const ponto = selecionada.startsWith(PREFIXO_GRUPO) ? predios.find((p) => p.galpao === selecionada.slice(PREFIXO_GRUPO.length)) : null;
+    const ilha = ponto ? { x: ponto.x, z: ponto.z, largura: 12, profundidade: 12 } : ilhas.find((i) => i.area === selecionada);
     if (!ilha) return;
     const dist = Math.max(caber(Math.max(ilha.largura, ilha.profundidade) * 2.2), 22);
     const dir = direcao();
@@ -189,7 +252,6 @@ function Conteudo(props: Props) {
     if (e.delta > 6) return; // arrastou (moveu a planta), não clicou
     props.aoSelecionar(area);
   };
-  const [sobre, setSobre] = useState<string | null>(null);
   useEffect(() => { document.body.style.cursor = sobre ? "pointer" : ""; return () => { document.body.style.cursor = ""; }; }, [sobre]);
 
   const maquinas = useMemo(() => ilhas.flatMap((ilha) => {
@@ -232,7 +294,25 @@ function Conteudo(props: Props) {
       <Arvores pontos={arvores} pal={pal} />
       <Contexto pal={pal} />
 
-      {predios.map((p) => <PredioMesh key={p.galpao} p={p} pal={pal} />)}
+      {predios.filter((p) => !p.ponto).map((p) => <PredioMesh key={p.galpao} p={p} pal={pal} />)}
+      {predios.filter((p) => p.ponto).map((p) => {
+        const a = areas.get(PREFIXO_GRUPO + p.galpao);
+        const chave = PREFIXO_GRUPO + p.galpao, sel = selecionada === chave;
+        return (
+          <group key={p.galpao} position={[p.x, 0, p.z]}>
+            <mesh position-y={0.2} receiveShadow onClick={a ? clicar(chave) : undefined}
+              onPointerOver={(e) => { if (!a) return; e.stopPropagation(); setSobre(() => chave); }} onPointerOut={() => setSobre((s) => (s === chave ? null : s))}>
+              <cylinderGeometry args={[p.largura / 2, p.largura / 2, 0.4, 32]} />
+              <meshStandardMaterial color={sel ? pal.selecao : a ? corSituacao(pal, a.situacao).fundo : pal.parede} />
+            </mesh>
+            <mesh position-y={0.42} rotation-x={-Math.PI / 2}>
+              <torusGeometry args={[p.largura / 2, 0.22, 8, 40]} />
+              <meshStandardMaterial color={a ? corSituacao(pal, a.situacao).forte : pal.paredeTopo} />
+            </mesh>
+            <group scale={1.6} onClick={a ? clicar(chave) : undefined}><Pino pal={{ ...pal, critico: pal.marca }} esc={1} /></group>
+          </group>
+        );
+      })}
 
       {ilhas.map((ilha) => {
         const a = areas.get(ilha.area);
@@ -247,22 +327,16 @@ function Conteudo(props: Props) {
               <meshStandardMaterial color={sel ? pal.selecao : por ? pal.marca : cor.forte} />
             </mesh>
             <mesh position-y={ALTURA_ILHA / 2} receiveShadow onClick={clicar(ilha.area)}
-              onPointerOver={(e) => { e.stopPropagation(); setSobre(ilha.area); }} onPointerOut={() => setSobre((s) => (s === ilha.area ? null : s))}>
+              onPointerOver={(e) => { e.stopPropagation(); setSobre(() => ilha.area); }} onPointerOut={() => setSobre((s) => (s === ilha.area ? null : s))}>
               <boxGeometry args={[ilha.largura, ALTURA_ILHA, ilha.profundidade]} />
               <meshStandardMaterial color={cor.fundo} />
             </mesh>
             {a.quebras7d > 0 && <Pino pal={pal} esc={Math.min(2, Math.max(1, Math.min(ilha.largura, ilha.profundidade) / 12))} />}
-            {(sel || por) && (
-              <Html position={[0, 3.4, -ilha.profundidade / 2]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
-                <div className="whitespace-nowrap rounded-lg border border-borda bg-superficie px-2 py-1 text-[11.5px] font-semibold text-texto shadow-[var(--sombra-1)]">
-                  {a.nome}{a.outras > 0 && <span className="font-normal text-texto-3"> · +{a.outras} máq.</span>}
-                </div>
-              </Html>
-            )}
           </group>
         );
       })}
 
+      <Rotulos rotulos={props.rotulos} mapa={props.mapa} />
       <Maquinas itens={maquinas} pal={pal} aoClicar={(area, e) => clicar(area)(e)} />
 
       <OrbitControls
@@ -337,27 +411,21 @@ function PredioMesh({ p, pal }: { p: Predio; pal: PaletaPlanta }) {
       </mesh>
       <mesh position-y={ALTURA_PISO / 2} receiveShadow castShadow>
         <boxGeometry args={[w, ALTURA_PISO, d]} />
-        <meshStandardMaterial color={pal.parede} />
+        <meshStandardMaterial color={p.hibernado ? pal.chao : pal.parede} />
       </mesh>
       {paredes.map(([x, z, lx, lz], i) => (
         <group key={i}>
           <mesh position={[x, ALTURA_PISO + ALTURA_PAREDE / 2, z]} castShadow receiveShadow>
             <boxGeometry args={[lx, ALTURA_PAREDE, lz]} />
-            <meshStandardMaterial color={pal.piso} />
+            <meshStandardMaterial color={p.hibernado ? pal.parede : pal.piso} />
           </mesh>
           {/* faixa no verde de marca no alto da parede (o azul do vídeo) */}
           <mesh position={[x, ALTURA_PISO + ALTURA_PAREDE + 0.18, z]} castShadow>
             <boxGeometry args={[lx + 0.02, 0.36, lz + 0.02]} />
-            <meshStandardMaterial color={p.apoio ? pal.paredeTopo : pal.marca} />
+            <meshStandardMaterial color={p.apoio || p.hibernado ? pal.paredeTopo : pal.marca} />
           </mesh>
         </group>
       ))}
-      {!p.apoio && <Html position={[-w / 2 + 1, ALTURA_PISO + ALTURA_PAREDE + 1.6, -d / 2]} zIndexRange={[10, 0]} style={{ pointerEvents: "none" }}>
-        <div className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-superficie px-2 py-1 text-[12px] font-semibold text-texto shadow-[var(--sombra-1)]">
-          <span className="inline-block size-2 rounded-sm" style={{ background: "var(--tinta)" }} />
-          {p.nome !== p.galpao ? `${p.nome} · ${p.galpao}` : p.galpao}
-        </div>
-      </Html>}
     </group>
   );
 }

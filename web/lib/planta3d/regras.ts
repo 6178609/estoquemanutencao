@@ -166,7 +166,10 @@ export function formaDe(nome: string): Forma {
 export interface Maquina { codigo: string; nome: string; abc: string; forma: Forma; alerta: boolean }
 
 export interface AreaResumo {
+  /** nome da área e Localização (galpão do IH08) */
   nome: string; galpao: string;
+  /** grupo da área na planta (o prédio, pelas regras de lib/planta3d/layout.ts); sem regra de grupo, a Localização */
+  predio: string;
   equipamentos: number; classeA: number; ordensAbertas: number; quebras: number; quebras7d: number;
   mtbf: number | null; mttr: number | null; situacao: Situacao;
   /** equipamentos principais (raízes da árvore na área), até MAX_MAQUINAS; `outras` = os que ficaram de fora */
@@ -179,8 +182,9 @@ export interface Totais { equipamentos: number; classeA: number; ordensAbertas: 
 
 export interface ResumoPlanta {
   areas: AreaResumo[];
-  galpoes: string[];
-  /** totais por galpão ("" = toda a fábrica) */
+  /** os grupos (prédios) com área, na ordem do seletor; o "sem prédio"/"sem galpão" por último */
+  grupos: string[];
+  /** totais por grupo ("" = toda a fábrica) */
   totais: Record<string, Totais>;
   ini: Dia; fim: Dia; hoje: Dia; dias: number;
 }
@@ -237,7 +241,8 @@ function ativosDaArea(ix: Indexado, area: string): Equipamento[] {
  * Resumo da planta no período [hoje − dias + 1, hoje]: uma linha por área (com o semáforo e as máquinas) e os totais por galpão.
  * Áreas sem equipamento ativo, ordem aberta nem quebra no período ficam de fora. `verValores` = false tira o custo.
  */
-export function resumir(e: EntradaPlanta, dias: number, verValores: boolean, ix: Indexado = indexar(e)): ResumoPlanta {
+export function resumir(e: EntradaPlanta, dias: number, verValores: boolean, ix: Indexado = indexar(e),
+  grupo: (area: string, galpao: string) => string = (_a, g) => g, ultimo: string = SEM_GALPAO): ResumoPlanta {
   const fim = e.hoje, ini = e.hoje - dias + 1, ini7 = e.hoje - LIMITES.diasAlerta + 1;
   const areas: AreaResumo[] = [];
   const nomes = new Set([...ix.galpaoDaArea.keys()]);
@@ -260,24 +265,24 @@ export function resumir(e: EntradaPlanta, dias: number, verValores: boolean, ix:
     const base = { equipamentos: eqs.length, classeA: eqs.filter((x) => x.codigoAbc === "A").length, ordensAbertas: abertas,
       quebras: qs.length, quebras7d: q7.length };
     areas.push({
-      nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, ...base, mtbf, mttr, situacao: semaforo(base),
+      nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, predio: grupo(nome, ix.galpaoDaArea.get(nome) ?? SEM_GALPAO), ...base, mtbf, mttr, situacao: semaforo(base),
       maquinas: desenhadas.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, forma: formaDe(x.denominacao),
         alerta: comQuebra7.has(x.equipamento) })),
       outras: raizes.length - desenhadas.length,
       custo: verValores ? Math.round(os.filter((o) => o.situacao !== "Cancelada" && entre(o.data, ini, fim)).reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null,
     });
   }
-  areas.sort((a, b) => a.galpao.localeCompare(b.galpao, "pt-BR") || b.equipamentos - a.equipamentos || a.nome.localeCompare(b.nome, "pt-BR"));
-  const galpoes = [...new Set(areas.map((a) => a.galpao))].sort((a, b) => (a === SEM_GALPAO ? 1 : b === SEM_GALPAO ? -1 : a.localeCompare(b, "pt-BR")));
+  areas.sort((a, b) => a.predio.localeCompare(b.predio, "pt-BR") || b.equipamentos - a.equipamentos || a.nome.localeCompare(b.nome, "pt-BR"));
+  const grupos = [...new Set(areas.map((a) => a.predio))].sort((a, b) => (a === ultimo ? 1 : b === ultimo ? -1 : a.localeCompare(b, "pt-BR")));
   const totais: Record<string, Totais> = {};
-  for (const g of [TODA_FABRICA, ...galpoes]) {
-    const as = areas.filter((a) => g === TODA_FABRICA || a.galpao === g);
+  for (const g of [TODA_FABRICA, ...grupos]) {
+    const as = areas.filter((a) => g === TODA_FABRICA || a.predio === g);
     const nomesG = new Set(as.map((a) => a.nome));
     const qs = [...nomesG].flatMap((n) => (ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim)));
     totais[g] = { equipamentos: as.reduce((s, a) => s + a.equipamentos, 0), classeA: as.reduce((s, a) => s + a.classeA, 0),
       ordensAbertas: as.reduce((s, a) => s + a.ordensAbertas, 0), quebras: qs.length, ...mtbfMttr(qs, dias) };
   }
-  return { areas, galpoes, totais, ini, fim, hoje: e.hoje, dias };
+  return { areas, grupos, totais, ini, fim, hoje: e.hoje, dias };
 }
 
 // ----------------------------------------------------------------------------
@@ -319,14 +324,30 @@ export interface DetalheArea {
   badActors: BadActor[];
 }
 
-/** O detalhe de uma área (null se a área não existe). */
-export function detalhar(e: EntradaPlanta, area: string, dias: number, verValores: boolean, ix: Indexado = indexar(e)): DetalheArea | null {
-  const nome = nomeArea(area);
-  if (!ix.galpaoDaArea.has(nome)) return null;
+/** Várias áreas vistas juntas (o ponto "Outros" da planta): nome do grupo e as áreas. */
+export interface Agregado { nome: string; areas: string[] }
+
+/** Nomes das áreas do pedido (uma área ou um agregado); null se nenhuma existe. */
+function grupoDe(area: string | Agregado, ix: Indexado): { nome: string; nomes: string[]; galpao: string } | null {
+  if (typeof area === "string") {
+    const nome = nomeArea(area);
+    return ix.galpaoDaArea.has(nome) ? { nome, nomes: [nome], galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO } : null;
+  }
+  const nomes = [...new Set(area.areas.map(nomeArea))].filter((n) => ix.galpaoDaArea.has(n));
+  if (!nomes.length) return null;
+  const gs = [...new Set(nomes.map((n) => ix.galpaoDaArea.get(n) ?? SEM_GALPAO))];
+  return { nome: area.nome, nomes, galpao: gs.length === 1 ? gs[0] : `${gs.length} localizações` };
+}
+
+/** O detalhe de uma área ou de um agregado (null se não existe). */
+export function detalhar(e: EntradaPlanta, area: string | Agregado, dias: number, verValores: boolean, ix: Indexado = indexar(e)): DetalheArea | null {
+  const g = grupoDe(area, ix);
+  if (!g) return null;
+  const { nome, nomes } = g;
   const fim = e.hoje, ini = e.hoje - dias + 1, ini7 = e.hoje - LIMITES.diasAlerta + 1;
-  const eqs = ativosDaArea(ix, nome);
-  const os = ix.ordensPorArea.get(nome) ?? [];
-  const qs = (ix.quebrasPorArea.get(nome) ?? []).filter((q) => entre(q.data, ini, fim));
+  const eqs = nomes.flatMap((n) => ativosDaArea(ix, n));
+  const os = nomes.flatMap((n) => ix.ordensPorArea.get(n) ?? []);
+  const qs = nomes.flatMap((n) => ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim));
   const abertas = os.filter((o) => ordemAberta(o, e.hoje)).length;
   const [mIni, mFim] = mesDe(e.hoje);
   const daArea = new Set(os.map((o) => o.ordem));
@@ -346,7 +367,7 @@ export function detalhar(e: EntradaPlanta, area: string, dias: number, verValore
   const base = { equipamentos: eqs.length, classeA: eqs.filter((x) => x.codigoAbc === "A").length, ordensAbertas: abertas, quebras: qs.length,
     quebras7d: qs.filter((q) => entre(q.data, ini7, fim)).length };
   return {
-    nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, situacao: semaforo(base),
+    nome, galpao: g.galpao, situacao: semaforo(base),
     numeros: { equipamentos: base.equipamentos, classeA: base.classeA, ordensAbertas: abertas, quebras: qs.length, ...mtbfMttr(qs, dias),
       preventivas: p1m.ordens, operacoes: p1m.operacoes, finalizadas: p1m.finalizadas, taxaExecucao: p1m.taxaExecucao,
       custo: verValores ? Math.round(doPeriodo.reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null },
@@ -451,10 +472,10 @@ export interface BasePecas {
 }
 
 /** Rodapé da área: a ordem mais crítica em etapas, as ordens abertas, as quebras do período e as peças dos equipamentos. */
-export function rodapeDaArea(e: EntradaPlanta, area: string, dias: number, pecas: BasePecas | null, ix: Indexado = indexar(e)): Rodape {
-  const nome = nomeArea(area);
+export function rodapeDaArea(e: EntradaPlanta, area: string | Agregado, dias: number, pecas: BasePecas | null, ix: Indexado = indexar(e)): Rodape {
+  const nomes = grupoDe(area, ix)?.nomes ?? [];
   const fim = e.hoje, ini = e.hoje - dias + 1;
-  const os = ix.ordensPorArea.get(nome) ?? [];
+  const os = nomes.flatMap((n) => ix.ordensPorArea.get(n) ?? []);
   const notaDaOrdem = new Map<string, Nota>();
   for (const n of e.notas) if (n.ordem && !notaDaOrdem.has(n.ordem)) notaDaOrdem.set(n.ordem, n);
   const comQuebra = new Set(e.notas.filter((n) => n.quebra && n.ordem).map((n) => n.ordem));
@@ -473,13 +494,13 @@ export function rodapeDaArea(e: EntradaPlanta, area: string, dias: number, pecas
     equipamento: o.objeto, codigo: o.equipChave, situacao: o.situacao, data: o.entrada ?? o.data,
     dias: Math.max(0, e.hoje - (o.entrada ?? o.data ?? e.hoje)), quebra: ehQuebra(o, comQuebra) }));
   const nomeEq = new Map(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
-  const qs = (ix.quebrasPorArea.get(nome) ?? []).filter((q) => entre(q.data, ini, fim)).sort((a, b) => (b.data ?? 0) - (a.data ?? 0));
+  const qs = nomes.flatMap((n) => ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim)).sort((a, b) => (b.data ?? 0) - (a.data ?? 0));
   const quebras = qs.slice(0, MAX_LINHAS_RODAPE).map((q) => ({ data: q.data, equipamento: q.objeto || nomeEq.get(q.equipChave) || q.equipChave,
     codigo: q.equipChave, descricao: q.descricao, ordem: q.ordem, nota: q.nota, horasReparo: q.horasReparo }));
   const linhasPecas: LinhaPeca[] = [];
   if (pecas) {
     const porMaterial = new Map<string, Set<string>>();
-    for (const x of ativosDaArea(ix, nome))
+    for (const x of nomes.flatMap((n) => ativosDaArea(ix, n)))
       for (const m of pecas.vinculos(x.equipamento)) (porMaterial.get(m) ?? porMaterial.set(m, new Set()).get(m)!).add(x.denominacao || x.equipamento);
     for (const [m, eqs] of porMaterial) {
       const s = pecas.saldo?.get(m);
@@ -491,4 +512,14 @@ export function rodapeDaArea(e: EntradaPlanta, area: string, dias: number, pecas
   }
   return { acompanhamento, ordens, totalOrdens: abertas.length, quebras, totalQuebras: qs.length,
     pecas: linhasPecas.slice(0, MAX_LINHAS_RODAPE), totalPecas: linhasPecas.length };
+}
+
+/** Resumo de várias áreas juntas (o ponto "Outros"): somas e a pior situação; MTBF/MTTR só no detalhe (vêm do servidor). */
+export function agregarAreas(nome: string, galpao: string, predio: string, areas: AreaResumo[]): AreaResumo {
+  const soma = (k: "equipamentos" | "classeA" | "ordensAbertas" | "quebras" | "quebras7d") => areas.reduce((s, a) => s + a[k], 0);
+  const pior: Situacao = areas.some((a) => a.situacao === "vermelho") ? "vermelho" : areas.some((a) => a.situacao === "amarelo") ? "amarelo" : "verde";
+  const custos = areas.map((a) => a.custo).filter((c): c is number => c != null);
+  return { nome, galpao, predio, equipamentos: soma("equipamentos"), classeA: soma("classeA"), ordensAbertas: soma("ordensAbertas"),
+    quebras: soma("quebras"), quebras7d: soma("quebras7d"), mtbf: null, mttr: null, situacao: pior, maquinas: [], outras: 0,
+    custo: custos.length ? Math.round(custos.reduce((s, c) => s + c, 0) * 100) / 100 : null };
 }

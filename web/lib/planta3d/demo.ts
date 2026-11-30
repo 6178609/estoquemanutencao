@@ -1,19 +1,20 @@
 import type { EntradaPlanta } from "./regras";
 
 /**
- * Demonstração da Planta 3D: uma fábrica FICTÍCIA (2 galpões, 8 áreas, nomes inventados) montada por cima das bases
+ * Demonstração da Planta 3D: uma fábrica FICTÍCIA (8 áreas em GAL1, GAL2, GAL3, UTIL e uma em DESEN, que cai no ponto
+ * "Outros"; nomes inventados) montada por cima das bases
  * fictícias da demonstração (lib/wcm/demo.ts). Cada equipamento fictício vai para uma área pela família do nome; as
  * ordens, notas e quebras seguem o equipamento. Nada aqui é da empresa.
  */
 const AREAS: { area: string; galpao: string; familias: RegExp }[] = [
   { area: "PRENSAS", galpao: "GAL1", familias: /PRENSA/ },
   { area: "INJEÇÃO", galpao: "GAL1", familias: /INJETORA/ },
-  { area: "MONTAGEM", galpao: "GAL1", familias: /ESTEIRA/ },
-  { area: "CORTE", galpao: "GAL1", familias: /MAQUINA DE CORTE|MÁQUINA DE CORTE/ },
+  { area: "MONTAGEM", galpao: "GAL3", familias: /ESTEIRA/ },
+  { area: "CORTE", galpao: "DESEN", familias: /MAQUINA DE CORTE|MÁQUINA DE CORTE/ }, // cai no ponto "Outros"
   { area: "COLAGEM", galpao: "GAL2", familias: /ROBO|ROBÔ/ },
   { area: "VULCANIZAÇÃO", galpao: "GAL2", familias: /FORNO/ },
-  { area: "UTILIDADES", galpao: "GAL2", familias: /COMPRESSOR|BOMBA DE RECALQUE/ },
-  { area: "CALDEIRAS", galpao: "GAL2", familias: /CALDEIRA|TORRE/ },
+  { area: "UTILIDADES", galpao: "UTIL", familias: /COMPRESSOR|BOMBA DE RECALQUE/ },
+  { area: "CALDEIRAS", galpao: "UTIL", familias: /CALDEIRA|TORRE/ },
 ];
 
 export function lugarDemo(nome: string): { area: string; galpao: string } | null {

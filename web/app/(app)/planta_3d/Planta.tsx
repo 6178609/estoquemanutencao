@@ -1,17 +1,18 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Minus, Plus, RotateCw, Search, X, Zap } from "lucide-react";
+import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Minus, Pencil, Plus, RotateCw, Search, X, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { inteiro, numero } from "@/lib/formato";
-import type { Posicao, Predio } from "@/lib/planta3d/layout";
+import { type Posicao, type Predio, PREFIXO_GRUPO, SEM_PREDIO } from "@/lib/planta3d/layout";
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
-import { type Achado, type AreaResumo, LIMITES, PERIODOS, ROTULO_SITUACAO, SEM_GALPAO, type Situacao, type Totais } from "@/lib/planta3d/regras";
+import { type Achado, agregarAreas, type AreaResumo, LIMITES, PERIODOS, ROTULO_SITUACAO, type Situacao, type Totais } from "@/lib/planta3d/regras";
 
 import type { Comando } from "./Cena3d";
+import { Editor } from "./Editor";
 import { useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
 import { Painel, useDetalhe } from "./Painel";
 import { Planta2d } from "./Planta2d";
@@ -23,8 +24,10 @@ const Cena3d = dynamic(() => import("./Cena3d").then((m) => m.Cena3d), {
 });
 
 export interface PlantaProps {
-  areas: AreaResumo[]; galpoes: string[]; totais: Record<string, Totais>; predios: Predio[]; ilhas: Posicao[];
+  areas: AreaResumo[]; /** prédios com área (chaves), o "sem prédio" por último */ grupos: string[]; totais: Record<string, Totais>; predios: Predio[]; ilhas: Posicao[];
   dias: number; periodo: string; atualizado: string | null; verValores: boolean; situacoes: Record<Situacao, number>;
+  /** editor da planta (perfil de edição, fora de Terceiro/Manutentor e fora da demonstração) */
+  podeEditar: boolean;
 }
 
 const CAMPO = "h-11 rounded-xl border border-borda bg-superficie px-3 text-[14px] text-texto lg:h-10";
@@ -32,23 +35,33 @@ const BOTAO_ICONE = "inline-flex size-11 items-center justify-center rounded-xl 
 
 /** A tela da Planta 3D: barra do topo, cartões, planta (3D ou 2D), painel da área e rodapé. */
 export function Planta(props: PlantaProps) {
-  const { areas, galpoes, totais, dias } = props;
+  const { areas, grupos, totais, dias } = props;
   const [galpao, setGalpao] = useState("");
   const [sel, setSel] = useState<string | null>(null);
   const [foco, setFoco] = useState<string | null>(null);
   const [comando, setComando] = useState<Comando>({ n: 0, tipo: "geral" });
   const [preferir2d, setPreferir2d] = useState(false);
   const [perdido, setPerdido] = useState(false);
+  const [editando, setEditando] = useState(false);
   const webgl = useWebGL(), reduzir = useMovimentoReduzido(), larga = useTelaLarga();
   const pode3d = webgl === true && !reduzir && larga && !perdido;
   const modo: "3d" | "2d" | "?" = webgl === null ? "?" : pode3d && !preferir2d ? "3d" : "2d";
   const router = useRouter(), caminho = usePathname();
   const [mudando, iniciar] = useTransition();
 
-  const porNome = useMemo(() => new Map(areas.map((a) => [a.nome, a])), [areas]);
-  const visiveis = useMemo(() => areas.filter((a) => !galpao || a.galpao === galpao), [areas, galpao]);
+  // as áreas e, para cada ponto (ex.: "Outros"), o agregado das suas áreas com a chave "@<prédio>"
+  const porNome = useMemo(() => {
+    const m = new Map(areas.map((a) => [a.nome, a]));
+    for (const p of props.predios.filter((x) => x.ponto)) {
+      const doPonto = areas.filter((a) => a.predio === p.galpao);
+      if (doPonto.length) m.set(PREFIXO_GRUPO + p.galpao, agregarAreas(p.nome, `${new Set(doPonto.map((a) => a.galpao)).size} localizações`, p.galpao, doPonto));
+    }
+    return m;
+  }, [areas, props.predios]);
+  const visiveis = useMemo(() => areas.filter((a) => !galpao || a.predio === galpao), [areas, galpao]);
+  const nomePredio = useMemo(() => new Map([...props.predios.map((p) => [p.galpao, p.nome] as const), [SEM_PREDIO, SEM_PREDIO] as const]), [props.predios]);
   const ilhas = useMemo(() => props.ilhas.filter((i) => !galpao || i.galpao === galpao), [props.ilhas, galpao]);
-  const semGalpao = visiveis.filter((a) => a.galpao === SEM_GALPAO);
+  const semPredio = visiveis.filter((a) => a.predio === SEM_PREDIO);
   const t = totais[galpao] ?? totais[""];
   const detalhe = useDetalhe(sel, dias);
   const quem = useRef<HTMLElement | null>(null);
@@ -87,7 +100,7 @@ export function Planta(props: PlantaProps) {
   ) : null;
 
   const painel = sel ? (
-    <Painel area={porNome.get(sel) ?? null} nome={sel} estado={detalhe} verValores={props.verValores} dias={dias}
+    <Painel area={porNome.get(sel) ?? null} nome={porNome.get(sel)?.nome ?? sel} estado={detalhe} verValores={props.verValores} dias={dias}
       flutuante={modo === "3d"} aoFechar={() => selecionar(null)} />
   ) : null;
 
@@ -96,10 +109,10 @@ export function Planta(props: PlantaProps) {
       {/* barra do topo: busca, galpão, período e data dos dados */}
       <div className="flex flex-wrap items-center gap-2">
         <Busca aoEscolher={(a) => { setGalpao(""); setFoco(a.codigo); selecionar(a.area); }} />
-        <label className="sr-only" htmlFor="planta-galpao">Galpão</label>
+        <label className="sr-only" htmlFor="planta-galpao">Prédio</label>
         <select id="planta-galpao" className={CAMPO} value={galpao} onChange={(e) => { setGalpao(e.target.value); setSel(null); }}>
           <option value="">Toda a fábrica</option>
-          {galpoes.map((g) => <option key={g} value={g}>{g}</option>)}
+          {grupos.map((g) => <option key={g} value={g}>{nomePredio.get(g) ?? g}</option>)}
         </select>
         <label className="sr-only" htmlFor="planta-periodo">Período</label>
         <select id="planta-periodo" className={CAMPO} value={String(dias)} onChange={(e) => trocarPeriodo(e.target.value)}>
@@ -110,8 +123,14 @@ export function Planta(props: PlantaProps) {
           {props.atualizado ? `Dados de ${props.atualizado}` : "Sem data dos dados"}
         </span>
         {mudando && <span role="status" className="text-[12.5px] text-texto-3">Atualizando…</span>}
-        {pode3d && (
+        {props.podeEditar && !editando && (
           <button type="button" className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2"
+            onClick={() => { setSel(null); setEditando(true); }}>
+            <Pencil className="size-4" aria-hidden />Editar planta
+          </button>
+        )}
+        {pode3d && !editando && (
+          <button type="button" className={clsx(!props.podeEditar && "ml-auto", " inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2")}
             onClick={() => setPreferir2d((v) => !v)} aria-pressed={preferir2d}>
             {preferir2d ? <Boxes className="size-4" aria-hidden /> : <LayoutGrid className="size-4" aria-hidden />}
             {preferir2d ? "Ver em 3D" : "Ver em 2D"}
@@ -121,9 +140,11 @@ export function Planta(props: PlantaProps) {
 
       <Legenda situacoes={props.situacoes} />
 
-      {modo === "?" && <div className="h-[min(76vh,820px)] min-h-[520px] animate-pulse rounded-cartao border border-borda bg-superficie-2" aria-busy />}
+      {editando && <Editor predios={props.predios} ilhas={props.ilhas} areas={porNome} aoSair={() => setEditando(false)} />}
 
-      {modo === "3d" && (
+      {!editando && modo === "?" && <div className="h-[min(76vh,820px)] min-h-[520px] animate-pulse rounded-cartao border border-borda bg-superficie-2" aria-busy />}
+
+      {!editando && modo === "3d" && (
         <>
           <div className="relative h-[min(80vh,860px)] min-h-[620px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
             <Cena3d predios={props.predios} ilhas={ilhas} galpao={galpao} areas={porNome} selecionada={sel} foco={foco}
@@ -144,15 +165,17 @@ export function Planta(props: PlantaProps) {
             )}
           </div>
           {/* teclado e leitor de tela: as mesmas áreas como botões */}
-          <ListaAreas areas={visiveis} aoEscolher={selecionar} semGalpao={semGalpao} />
+          <ListaAreas areas={visiveis} aoEscolher={selecionar} semPredio={semPredio}
+            pontos={[...porNome].filter(([k]) => k.startsWith(PREFIXO_GRUPO)).map(([k, a]) => ({ chave: k, area: a }))} />
         </>
       )}
 
-      {modo === "2d" && (
+      {!editando && modo === "2d" && (
         <>
           {cartoes}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <Planta2d areas={visiveis} galpoes={galpao ? [galpao] : galpoes} selecionada={sel} aoSelecionar={selecionar} />
+            <Planta2d areas={visiveis} grupos={galpao ? [galpao] : grupos} nomes={nomePredio} pontos={new Set(props.predios.filter((p) => p.ponto).map((p) => p.galpao))}
+              selecionada={sel} aoSelecionar={selecionar} />
             {painel && <div className="min-w-0">{painel}</div>}
           </div>
           {rodape}
@@ -195,22 +218,26 @@ function Legenda({ situacoes }: { situacoes: Record<Situacao, number> }) {
   );
 }
 
-function ListaAreas({ areas, aoEscolher, semGalpao }: { areas: AreaResumo[]; aoEscolher: (a: string) => void; semGalpao: AreaResumo[] }) {
+function ListaAreas({ areas, aoEscolher, semPredio, pontos }: { areas: AreaResumo[]; aoEscolher: (a: string) => void; semPredio: AreaResumo[];
+  pontos: { chave: string; area: AreaResumo }[] }) {
   return (
     <>
       <ul className="sr-only" aria-label="Áreas da planta">
+        {pontos.map((p) => (
+          <li key={p.chave}><button type="button" onClick={() => aoEscolher(p.chave)}>{p.area.nome} — todas juntas — {ROTULO_SITUACAO[p.area.situacao]}</button></li>
+        ))}
         {areas.map((a) => (
           <li key={a.nome}><button type="button" onClick={() => aoEscolher(a.nome)}>{a.nome} — {a.galpao} — {ROTULO_SITUACAO[a.situacao]}</button></li>
         ))}
       </ul>
-      {semGalpao.length > 0 && (
+      {semPredio.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-          <span className="text-texto-3">Sem galpão (fora da planta):</span>
-          {semGalpao.map((a) => (
+          <span className="text-texto-3">{SEM_PREDIO} (fora da planta 3D):</span>
+          {semPredio.map((a) => (
             <button key={a.nome} type="button" onClick={() => aoEscolher(a.nome)}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 transition hover:bg-superficie-2"
               style={{ borderColor: CSS_SITUACAO[a.situacao].forte }}>
-              {a.nome} <span className="text-texto-3">· {ROTULO_SITUACAO[a.situacao]}</span>
+              {a.nome} <span className="text-texto-3">· {a.galpao} · {ROTULO_SITUACAO[a.situacao]}</span>
             </button>
           ))}
         </div>
