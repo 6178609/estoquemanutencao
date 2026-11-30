@@ -45,7 +45,7 @@ describe("Planta 3D: gravação", () => {
   it("recusa sem permissão, na demonstração e com item inválido (nada gravado)", async () => {
     await expect(D.salvarLayout({ ...editor, demo: true }, [ilha], [predio])).rejects.toThrow(/demonstração/);
     await expect(D.salvarLayout({ ...editor, funcao: "terceiro", abas: ["planta_3d"] }, [ilha], [predio])).rejects.toThrow(/editores/);
-    await expect(D.salvarLayout(editor, [{ ...ilha, largura: 500 }], [predio])).rejects.toThrow(/inválid/);
+    await expect(D.salvarLayout(editor, [{ ...ilha, x: 99999 }], [predio])).rejects.toThrow(/inválid/);
     await expect(D.salvarLayout(editor, "x", [])).rejects.toThrow();
     expect(gravar).not.toHaveBeenCalled();
   });

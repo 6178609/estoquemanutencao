@@ -287,8 +287,9 @@ export function validarPosicao(v: unknown): Posicao | null {
   if (![x, z, largura, profundidade].every(Number.isFinite)) return null;
   const L = LIMITES_POSICAO;
   if (Math.abs(x) > L.coord || Math.abs(z) > L.coord) return null;
-  if (largura < L.minLado || largura > L.maxLado || profundidade < L.minLado || profundidade > L.maxLado) return null;
-  return { area, galpao, x: encaixar(x), z: encaixar(z), largura: encaixar(largura), profundidade: encaixar(profundidade), rotacao: rot90(rotacao) };
+  // tamanho fora do limite é ajustado (não recusa): a grade automática encolhe ilhas abaixo de 3 m em prédio com muitas áreas
+  const lado = (v: number) => Math.min(L.maxLado, Math.max(L.minLado, encaixar(v)));
+  return { area, galpao, x: encaixar(x), z: encaixar(z), largura: lado(largura), profundidade: lado(profundidade), rotacao: rot90(rotacao) };
 }
 
 /** Valida um prédio (galpão): medidas em metros, nome até 60 letras. */

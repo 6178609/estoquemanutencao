@@ -69,6 +69,10 @@ Passo a passo completo em [docs/liberacoes.md](liberacoes.md). Lista curta:
 
 ## Histórico de entregas (mais novo primeiro)
 
+- **30/11/2026 (tarde):** aba Planta 3D (fábrica de Santa Rita com os prédios marcados pelo usuário, semáforo por área,
+  painel, rodapé e "Editar planta"); busca de Equipamentos pelo nome do ativo corrigida; fotos: 3ª tentativa com Nimble e TinyFish.
+  Em aberto na Planta 3D: confirmar com o usuário as posições/associações dos prédios na tela real.
+
 - **30/11/2026:** abas excluídas (Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades,
   Mão de obra e backlog, Gerenciador de HH); equipe no Controle de HH (sub-aba Equipe); Indicadores F26 (P1M em Planos, Backlog
   em Notas); aba Equipamentos repaginada (lista do IH08, árvore, ficha única); princípios de animação e leis de UX (skill

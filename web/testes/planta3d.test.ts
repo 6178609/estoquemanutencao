@@ -223,7 +223,8 @@ describe("layout: prédios e ilhas", () => {
     expect(validarPosicao({ area: " a1 ", galpao: "gal1", x: "10,4", z: 3.6, largura: 8.2, profundidade: 6, rotacao: 95 }))
       .toEqual({ area: "A1", galpao: "GAL1", x: 10, z: 4, largura: 8, profundidade: 6, rotacao: 90 });
     expect(validarPosicao({ area: "A", x: 9999, z: 0, largura: 8, profundidade: 6 })).toBeNull();
-    expect(validarPosicao({ area: "A", x: 0, z: 0, largura: 1, profundidade: 6 })).toBeNull();
+    // lado abaixo do mínimo é ajustado (grade encolhida), não recusado
+    expect(validarPosicao({ area: "A", x: 0, z: 0, largura: 1, profundidade: 6 })!.largura).toBe(3);
     expect(validarPosicao({ area: "", x: 0, z: 0, largura: 8, profundidade: 6 })).toBeNull();
     expect(validarPosicao("x")).toBeNull();
     expect(validarPredio({ galpao: "gal9", nome: "", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: -90, localizacoes: [" gal3 ", "gal3", 7], hibernado: true }))
@@ -326,5 +327,20 @@ describe("ponto Outros e agregado", () => {
     const r = resumir(e, 30, true);
     const ag = agregarAreas("Outros", "2 localizações", "OUTROS", r.areas.filter((a) => a.nome === "PRENSAS" || a.nome === "UTILIDADES"));
     expect(ag).toMatchObject({ situacao: "vermelho", quebras: 2, maquinas: [] });
+  });
+});
+
+describe("revisão do Opus (30/11/2026)", () => {
+  it("'Sem local' tem o mesmo nome que nomeArea devolve (detalhe, Outros e posição salva acham a área)", async () => {
+    const { SEM_LOCAL } = await import("@/lib/planta3d/regras");
+    expect(nomeArea(SEM_LOCAL)).toBe(SEM_LOCAL);
+    expect(nomeArea("")).toBe(SEM_LOCAL);
+  });
+  it("ilha menor que o mínimo (grade encolhida) é ajustada ao salvar, não recusada", () => {
+    const p = validarPosicao({ area: "ÁREA X", galpao: "GAL1", x: 10, z: 10, largura: 2, profundidade: 1.5, rotacao: 0 });
+    expect(p).not.toBeNull();
+    expect(p!.largura).toBeGreaterThanOrEqual(3);
+    expect(p!.profundidade).toBeGreaterThanOrEqual(3);
+    expect(validarPosicao({ area: "ÁREA X", galpao: "GAL1", x: 10, z: 10, largura: 999, profundidade: 4, rotacao: 0 })!.largura).toBe(60);
   });
 });

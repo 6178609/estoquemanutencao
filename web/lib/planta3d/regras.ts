@@ -11,7 +11,8 @@ import type { Dia } from "@/lib/wcm/util";
  * Nada aqui lê arquivo: o servidor (`dados.ts`) monta a entrada a partir das bases do SAP. Testado em testes/planta3d.test.ts.
  */
 
-export const SEM_LOCAL = "Sem local";
+/** Em maiúsculas como os demais nomes de área (`nomeArea`), para o detalhe, o "Outros" e as posições salvas acharem a área. */
+export const SEM_LOCAL = "SEM LOCAL";
 export const SEM_GALPAO = "Sem galpão";
 /** Seletor de galpão: "" = toda a fábrica. */
 export const TODA_FABRICA = "";
@@ -204,6 +205,8 @@ export interface Indexado {
   ordensPorArea: Map<string, Ordem[]>;
   quebrasPorArea: Map<string, QuebraPlanta[]>;
   galpaoDaArea: Map<string, string>;
+  /** equipamentos ativos por área, já ordenados (A primeiro, depois o nome) */
+  ativosPorArea: Map<string, Equipamento[]>;
 }
 
 /** Agrupa a entrada por área (uma vez por entrada: o resumo e o detalhe usam o mesmo índice). */
@@ -228,13 +231,17 @@ export function indexar(e: EntradaPlanta): Indexado {
   const galpaoDaArea = new Map<string, string>();
   for (const a of new Set([...votos.keys(), ...ordensPorArea.keys(), ...quebrasPorArea.keys(), ...ativos.map((x) => lugares.get(x.equipamento)!.area)]))
     galpaoDaArea.set(a, maisFrequente(votos.get(a)) || SEM_GALPAO);
-  return { lugares, ativos, ordensPorArea, quebrasPorArea, galpaoDaArea };
+  const ativosPorArea = new Map<string, Equipamento[]>();
+  for (const x of ativos) { const a = lugares.get(x.equipamento)!.area; (ativosPorArea.get(a) ?? ativosPorArea.set(a, []).get(a)!).push(x); }
+  for (const l of ativosPorArea.values())
+    l.sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
+  return { lugares, ativos, ordensPorArea, quebrasPorArea, galpaoDaArea, ativosPorArea };
 }
 
 /** Equipamentos ativos de uma área, A primeiro. */
 function ativosDaArea(ix: Indexado, area: string): Equipamento[] {
-  return ix.ativos.filter((x) => ix.lugares.get(x.equipamento)!.area === area)
-    .sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
+  // índice montado uma vez em `indexar` (antes: filtrava os ~18,7 mil ativos a cada área)
+  return [...(ix.ativosPorArea.get(area) ?? [])];
 }
 
 /**
