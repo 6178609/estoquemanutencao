@@ -1,10 +1,18 @@
 import "server-only";
 
+import { estoque } from "../dados/bases";
+import { lerCadastro } from "../dados/cadastros";
+import { precosOuNada } from "../dados/custo";
+import { precoDe } from "../dados/custoMaterial";
 import { fonte } from "../dados/fonte";
+import { lerArmarios } from "../ubm/dados";
 import { bases, type Bases } from "../wcm/dados";
 import { quebras as quebrasDoSite, type Dados } from "../wcm/indicadores";
-import { fabricaDemo } from "./demo";
-import { buscarAtivos, detalhar, indexar, resumir, type DetalheArea, type EntradaPlanta, type QuebraPlanta, type ResumoPlanta } from "./regras";
+import { fabricaDemo, pecasDemo } from "./demo";
+import {
+  type BasePecas, buscarAtivos, detalhar, indexar, resumir, rodapeDaArea, type DetalheArea, type EntradaPlanta, type QuebraPlanta, type ResumoPlanta,
+  type Rodape,
+} from "./regras";
 
 /**
  * Servidor da Planta 3D: monta a entrada das regras (lib/planta3d/regras.ts) a partir das bases do SAP já preparadas
@@ -46,9 +54,37 @@ export async function resumo(dias: number, verValores: boolean): Promise<ResumoP
   return { ...resumir(m.entrada, dias, verValores, m.ix), atualizado: m.atualizado };
 }
 
-export async function detalhe(area: string, dias: number, verValores: boolean): Promise<DetalheArea | null> {
+/**
+ * Peças da área: materiais vinculados aos equipamentos (cadastro_equipamentos.json, `materiais`, pela Gestão de MRO),
+ * saldo do almoxarifado (MB52, depósito I26), armários UBM ativos que têm o material no kit e preço médio (só com valores).
+ * Na demonstração, vínculos fictícios (dois materiais do estoque fictício por equipamento). Falha numa base = sem ela.
+ */
+async function basePecas(verValores: boolean, m: Montada): Promise<BasePecas> {
+  const [cadEq, est, armarios, precos] = await Promise.all([
+    lerCadastro("cadastro_equipamentos.json").catch(() => ({} as Record<string, Record<string, unknown>>)),
+    estoque().catch(() => null), lerArmarios().catch(() => []), verValores ? precosOuNada() : Promise.resolve(null)]);
+  const saldo = est?.dados ? new Map(est.dados.map((x) => [x.material, { descricao: x.descricao, um: x.um, estoque: x.estoque }])) : null;
+  const doCadastro = (cod: string): string[] => {
+    const v = cadEq[cod];
+    return v && Array.isArray(v.materiais) ? [...new Set(v.materiais.map(String))] : [];
+  };
+  let vinculos = doCadastro;
+  if (!fonte()) {
+    const kit = armarios.flatMap((a) => a.itens.map((i) => i.codigo));
+    const demo = pecasDemo(m.entrada.equipamentos.filter((x) => !x.superior).map((x) => x.equipamento),
+      [...new Set([...kit, ...(est?.dados ?? []).slice(0, 40).map((x) => x.material)])]);
+    vinculos = (cod) => [...new Set([...doCadastro(cod), ...(demo.get(cod) ?? [])])];
+  }
+  const noKit = new Map<string, string[]>();
+  for (const a of armarios) if (a.ativo) for (const i of a.itens) (noKit.get(i.codigo) ?? noKit.set(i.codigo, []).get(i.codigo)!).push(a.nome || a.id);
+  return { vinculos, saldo, armarios: noKit, preco: precos ? (cod) => precoDe(precos, cod) : null };
+}
+
+export async function detalhe(area: string, dias: number, verValores: boolean): Promise<(DetalheArea & { rodape: Rodape }) | null> {
   const m = await montada();
-  return detalhar(m.entrada, area, dias, verValores, m.ix);
+  const d = detalhar(m.entrada, area, dias, verValores, m.ix);
+  if (!d) return null;
+  return { ...d, rodape: rodapeDaArea(m.entrada, area, dias, await basePecas(verValores, m), m.ix) };
 }
 
 export async function buscar(termo: string) {

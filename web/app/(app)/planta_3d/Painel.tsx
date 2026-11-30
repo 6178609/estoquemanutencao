@@ -7,11 +7,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { Selo } from "@/components/ui";
 import { brl, inteiro, numero } from "@/lib/formato";
-import type { AreaResumo, DetalheArea } from "@/lib/planta3d/regras";
+import type { AreaResumo, DetalheArea, Rodape } from "@/lib/planta3d/regras";
 import { ROTULO_SITUACAO } from "@/lib/planta3d/regras";
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
 
-export type EstadoDetalhe = { area: string | null; dados: DetalheArea | null; erro: string | null; carregando: boolean };
+export type DetalheCompleto = DetalheArea & { rodape: Rodape };
+export type EstadoDetalhe = { area: string | null; dados: DetalheCompleto | null; erro: string | null; carregando: boolean };
 
 /** Detalhe da área pela rota /api/planta_3d (o resumo já está na tela; o detalhe chega ao clicar). */
 export function useDetalhe(area: string | null, dias: number): EstadoDetalhe {
@@ -25,7 +26,7 @@ export function useDetalhe(area: string | null, dias: number): EstadoDetalhe {
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || "Não foi possível abrir a área.");
-        setEstado({ area, dados: j as DetalheArea, erro: null, carregando: false });
+        setEstado({ area, dados: j as DetalheCompleto, erro: null, carregando: false });
       })
       .catch((e: Error) => { if (e.name !== "AbortError") setEstado({ area, dados: null, erro: e.message, carregando: false }); });
     return () => ctl.abort();

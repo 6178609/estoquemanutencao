@@ -15,6 +15,7 @@ import type { Comando } from "./Cena3d";
 import { useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
 import { Painel, useDetalhe } from "./Painel";
 import { Planta2d } from "./Planta2d";
+import { Rodape } from "./Rodape";
 
 const Cena3d = dynamic(() => import("./Cena3d").then((m) => m.Cena3d), {
   ssr: false,
@@ -81,6 +82,10 @@ export function Planta(props: PlantaProps) {
     </div>
   );
 
+  const rodape = sel ? (
+    <Rodape dados={detalhe.dados?.rodape ?? null} carregando={detalhe.carregando} verValores={props.verValores} dias={dias} flutuante={modo === "3d"} />
+  ) : null;
+
   const painel = sel ? (
     <Painel area={porNome.get(sel) ?? null} nome={sel} estado={detalhe} verValores={props.verValores} dias={dias}
       flutuante={modo === "3d"} aoFechar={() => selecionar(null)} />
@@ -120,7 +125,7 @@ export function Planta(props: PlantaProps) {
 
       {modo === "3d" && (
         <>
-          <div className="relative h-[min(76vh,820px)] min-h-[560px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
+          <div className="relative h-[min(80vh,860px)] min-h-[620px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
             <Cena3d predios={props.predios} ilhas={ilhas} galpao={galpao} areas={porNome} selecionada={sel} foco={foco}
               painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPerderContexto={() => setPerdido(true)} />
             <div className="pointer-events-none absolute left-3 top-3 z-30 [&>*]:pointer-events-auto">{cartoes}</div>
@@ -131,6 +136,7 @@ export function Planta(props: PlantaProps) {
               <button type="button" className={BOTAO_ICONE} aria-label="Vista geral" onClick={() => mandar("geral")}><Compass className="size-4" /></button>
             </div>
             {painel && <div className="absolute bottom-3 right-3 top-3 z-30 w-[356px]">{painel}</div>}
+            {rodape && <div className="absolute bottom-3 left-3 right-[372px] z-30 h-[212px]">{rodape}</div>}
             {!sel && (
               <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-lg bg-superficie px-3 py-1.5 text-[12.5px] text-texto-3 shadow-[var(--sombra-1)]">
                 Clique numa área · arraste para mover · botão direito gira · roda do mouse aproxima
@@ -149,6 +155,7 @@ export function Planta(props: PlantaProps) {
             <Planta2d areas={visiveis} galpoes={galpao ? [galpao] : galpoes} selecionada={sel} aoSelecionar={selecionar} />
             {painel && <div className="min-w-0">{painel}</div>}
           </div>
+          {rodape}
         </>
       )}
     </div>

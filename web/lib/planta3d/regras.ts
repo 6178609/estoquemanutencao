@@ -1,6 +1,6 @@
 import { normalizarBusca } from "@/lib/dados/texto";
 import { casaTermos, inativo as inativoLista } from "@/lib/equipamentos/lista";
-import { linhasP1M, mesDe, resumoP1M } from "@/lib/indicadoresF26/regras";
+import { linhasP1M, mesDe, operacaoFinalizada, resumoP1M } from "@/lib/indicadoresF26/regras";
 import type { Equipamento, Nota, Operacao, Ordem } from "@/lib/wcm/preparo";
 import { PENDENTES } from "@/lib/wcm/preparo";
 import type { Dia } from "@/lib/wcm/util";
@@ -353,4 +353,142 @@ export function detalhar(e: EntradaPlanta, area: string, dias: number, verValore
     equipamentos: eqs.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, tag: x.campo })),
     badActors,
   };
+}
+
+// ----------------------------------------------------------------------------
+// Rodapé: acompanhamento em etapas e abas Ordens / Quebras / Peças
+// ----------------------------------------------------------------------------
+export type IdEtapa = "nota" | "ordem" | "liberada" | "execucao" | "encerrada";
+export const ETAPAS: { id: IdEtapa; rotulo: string }[] = [
+  { id: "nota", rotulo: "Nota" }, { id: "ordem", rotulo: "Ordem" }, { id: "liberada", rotulo: "Liberada" },
+  { id: "execucao", rotulo: "Em execução" }, { id: "encerrada", rotulo: "Encerrada" },
+];
+export interface Etapa { id: IdEtapa; rotulo: string; feita: boolean; atual: boolean; data: Dia | null; dias: number | null }
+export interface Acompanhamento {
+  ordem: string; tipo: string; prioridade: string; texto: string; equipamento: string; quebra: boolean;
+  /** por que é a mais crítica (prioridade, quebra, mais antiga) */
+  motivo: string;
+  etapas: Etapa[];
+}
+
+const palavrasStatus = (s: string) => new Set(String(s ?? "").toUpperCase().split(/\s+/).filter(Boolean));
+const prioridadeNum = (p: string) => { const n = Number(String(p ?? "").trim()); return Number.isFinite(n) && n > 0 ? n : 9; };
+
+/**
+ * Etapas da ordem: Nota (a nota da IW28 ligada à ordem) → Ordem (data de entrada) → Liberada (status LIB; o export não
+ * traz a data da liberação: vale a data-base do início) → Em execução (alguma operação finalizada — CONF/ENTE, a regra do
+ * P1M — ou confirmação parcial PCNF) → Encerrada (Concluída ou encerrada no SAP). Dias em cada etapa = até a data da
+ * próxima etapa feita (a atual conta até a data dos dados).
+ */
+export function etapasDaOrdem(o: Ordem, nota: Pick<Nota, "dataNota" | "data"> | null, ops: Operacao[], hoje: Dia): Etapa[] {
+  const st = palavrasStatus(o.statusSistema);
+  const encerrada = o.situacao === "Concluída" || st.has("ENCE") || st.has("ENTE");
+  const finalizadas = ops.filter((x) => !x.cancelada && operacaoFinalizada(x.statusSistema));
+  const execucao = encerrada || finalizadas.length > 0 || st.has("PCNF") || st.has("CONF");
+  const liberada = execucao || st.has("LIB");
+  const minimo = (xs: (Dia | null)[]) => { const v = xs.filter((x): x is Dia => x != null); return v.length ? Math.min(...v) : null; };
+  const maximo = (xs: (Dia | null)[]) => { const v = xs.filter((x): x is Dia => x != null); return v.length ? Math.max(...v) : null; };
+  const dados: Record<IdEtapa, { feita: boolean; data: Dia | null }> = {
+    nota: { feita: !!nota, data: nota ? nota.dataNota ?? nota.data : null },
+    ordem: { feita: true, data: o.entrada ?? o.inicio },
+    liberada: { feita: liberada, data: liberada ? o.inicio ?? o.entrada : null },
+    execucao: { feita: execucao, data: execucao ? minimo(finalizadas.map((x) => x.fimReal ?? x.inicio)) ?? o.inicio : null },
+    encerrada: { feita: encerrada, data: encerrada ? maximo(ops.map((x) => x.fimReal)) ?? o.fim : null },
+  };
+  const feitas = ETAPAS.filter((e) => dados[e.id].feita);
+  const atual = feitas.at(-1)?.id;
+  return ETAPAS.map((e) => {
+    const d = dados[e.id];
+    let dias: number | null = null;
+    if (d.feita && d.data != null) {
+      const prox = ETAPAS.slice(ETAPAS.indexOf(e) + 1).map((x) => dados[x.id]).find((x) => x.feita && x.data != null);
+      const ate = e.id === atual ? (e.id === "encerrada" ? d.data : hoje) : prox?.data ?? null;
+      dias = ate != null ? Math.max(0, ate - d.data) : null;
+    }
+    return { id: e.id, rotulo: e.rotulo, feita: d.feita, atual: e.id === atual, data: d.data, dias };
+  });
+}
+
+/** Ordem de quebra: tipo YM11 (emergencial) ou com nota de quebra. */
+const ehQuebra = (o: Ordem, quebras: Set<string>) => o.tipo.toUpperCase() === "YM11" || quebras.has(o.ordem);
+
+/**
+ * A ordem aberta mais crítica da área: menor prioridade (1 = mais urgente; sem prioridade = 9), depois ordem de quebra,
+ * depois a mais antiga (data de entrada, senão a data-base). null sem ordem aberta.
+ */
+export function ordemMaisCritica(ordens: Ordem[], hoje: Dia, quebras: Set<string> = new Set()): { ordem: Ordem; motivo: string } | null {
+  const abertas = ordens.filter((o) => ordemAberta(o, hoje));
+  if (!abertas.length) return null;
+  const ref = (o: Ordem) => o.entrada ?? o.data ?? Infinity;
+  const [o] = [...abertas].sort((a, b) => prioridadeNum(a.prioridade) - prioridadeNum(b.prioridade)
+    || Number(ehQuebra(b, quebras)) - Number(ehQuebra(a, quebras)) || ref(a) - ref(b) || a.ordem.localeCompare(b.ordem));
+  const motivo = [prioridadeNum(o.prioridade) < 9 ? `prioridade ${o.prioridade}` : "", ehQuebra(o, quebras) ? "quebra" : "",
+    `aberta há ${Math.max(0, hoje - (o.entrada ?? o.data ?? hoje))} dias`].filter(Boolean).join(" · ");
+  return { ordem: o, motivo };
+}
+
+export interface LinhaOrdem { ordem: string; tipo: string; prioridade: string; texto: string; equipamento: string; codigo: string;
+  situacao: string; data: Dia | null; dias: number | null; quebra: boolean }
+export interface LinhaQuebra { data: Dia | null; equipamento: string; codigo: string; descricao: string; ordem: string; nota: string; horasReparo: number | null }
+export interface LinhaPeca { material: string; descricao: string; um: string; estoque: number | null; armarios: string[]; equipamentos: string[]; preco: number | null }
+
+/** Até quantas linhas cada aba do rodapé leva (o total vem junto). */
+export const MAX_LINHAS_RODAPE = 60;
+
+export interface Rodape {
+  acompanhamento: Acompanhamento | null;
+  ordens: LinhaOrdem[]; totalOrdens: number;
+  quebras: LinhaQuebra[]; totalQuebras: number;
+  pecas: LinhaPeca[]; totalPecas: number;
+}
+
+/** Bases das peças (montadas no servidor): vínculos equipamento → materiais, saldo do almoxarifado I26, armários UBM e preço. */
+export interface BasePecas {
+  vinculos: (codigoEquipamento: string) => string[];
+  saldo: Map<string, { descricao: string; um: string; estoque: number }> | null;
+  armarios: Map<string, string[]>;
+  preco: ((material: string) => number | null) | null;
+}
+
+/** Rodapé da área: a ordem mais crítica em etapas, as ordens abertas, as quebras do período e as peças dos equipamentos. */
+export function rodapeDaArea(e: EntradaPlanta, area: string, dias: number, pecas: BasePecas | null, ix: Indexado = indexar(e)): Rodape {
+  const nome = nomeArea(area);
+  const fim = e.hoje, ini = e.hoje - dias + 1;
+  const os = ix.ordensPorArea.get(nome) ?? [];
+  const notaDaOrdem = new Map<string, Nota>();
+  for (const n of e.notas) if (n.ordem && !notaDaOrdem.has(n.ordem)) notaDaOrdem.set(n.ordem, n);
+  const comQuebra = new Set(e.notas.filter((n) => n.quebra && n.ordem).map((n) => n.ordem));
+  const critica = ordemMaisCritica(os, e.hoje, comQuebra);
+  let acompanhamento: Acompanhamento | null = null;
+  if (critica) {
+    const o = critica.ordem;
+    acompanhamento = { ordem: o.ordem, tipo: o.tipo, prioridade: o.prioridade, texto: o.texto, equipamento: o.objeto || o.equipChave,
+      quebra: ehQuebra(o, comQuebra), motivo: critica.motivo,
+      etapas: etapasDaOrdem(o, notaDaOrdem.get(o.ordem) ?? null, e.operacoes.filter((x) => x.ordem === o.ordem), e.hoje) };
+  }
+  const abertas = os.filter((o) => ordemAberta(o, e.hoje))
+    .sort((a, b) => prioridadeNum(a.prioridade) - prioridadeNum(b.prioridade) || Number(ehQuebra(b, comQuebra)) - Number(ehQuebra(a, comQuebra))
+      || (a.entrada ?? a.data ?? 0) - (b.entrada ?? b.data ?? 0));
+  const ordens = abertas.slice(0, MAX_LINHAS_RODAPE).map((o) => ({ ordem: o.ordem, tipo: o.tipo, prioridade: o.prioridade, texto: o.texto,
+    equipamento: o.objeto, codigo: o.equipChave, situacao: o.situacao, data: o.entrada ?? o.data,
+    dias: Math.max(0, e.hoje - (o.entrada ?? o.data ?? e.hoje)), quebra: ehQuebra(o, comQuebra) }));
+  const nomeEq = new Map(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
+  const qs = (ix.quebrasPorArea.get(nome) ?? []).filter((q) => entre(q.data, ini, fim)).sort((a, b) => (b.data ?? 0) - (a.data ?? 0));
+  const quebras = qs.slice(0, MAX_LINHAS_RODAPE).map((q) => ({ data: q.data, equipamento: q.objeto || nomeEq.get(q.equipChave) || q.equipChave,
+    codigo: q.equipChave, descricao: q.descricao, ordem: q.ordem, nota: q.nota, horasReparo: q.horasReparo }));
+  const linhasPecas: LinhaPeca[] = [];
+  if (pecas) {
+    const porMaterial = new Map<string, Set<string>>();
+    for (const x of ativosDaArea(ix, nome))
+      for (const m of pecas.vinculos(x.equipamento)) (porMaterial.get(m) ?? porMaterial.set(m, new Set()).get(m)!).add(x.denominacao || x.equipamento);
+    for (const [m, eqs] of porMaterial) {
+      const s = pecas.saldo?.get(m);
+      linhasPecas.push({ material: m, descricao: s?.descricao ?? "", um: s?.um ?? "", estoque: pecas.saldo ? s?.estoque ?? 0 : null,
+        armarios: pecas.armarios.get(m) ?? [], equipamentos: [...eqs].sort(), preco: pecas.preco ? pecas.preco(m) : null });
+    }
+    // sem saldo primeiro (o que pode parar a área), depois pelo código
+    linhasPecas.sort((a, b) => Number((b.estoque ?? 1) <= 0) - Number((a.estoque ?? 1) <= 0) || a.material.localeCompare(b.material, "pt-BR", { numeric: true }));
+  }
+  return { acompanhamento, ordens, totalOrdens: abertas.length, quebras, totalQuebras: qs.length,
+    pecas: linhasPecas.slice(0, MAX_LINHAS_RODAPE), totalPecas: linhasPecas.length };
 }

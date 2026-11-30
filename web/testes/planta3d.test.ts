@@ -7,7 +7,7 @@ import { fabricaDemo, lugarDemo, pecasDemo } from "@/lib/planta3d/demo";
 import { aplicarSalvos, layoutFinal, montarLayout, PREDIOS_CONFIG, PREFIXO_GALPAO, tamanhoIlha, validarPosicao, validarPredio, type Predio } from "@/lib/planta3d/layout";
 import { TOKENS } from "@/lib/planta3d/paleta";
 import {
-  buscarAtivos, detalhar, formaDe, indexar, lerPeriodo, LIMITES, lugaresDosEquipamentos, mtbfMttr, nomeArea, nomeGalpao, ordemAberta, resumir,
+  buscarAtivos, detalhar, etapasDaOrdem, formaDe, indexar, lerPeriodo, LIMITES, lugaresDosEquipamentos, mtbfMttr, nomeArea, nomeGalpao, ordemAberta, ordemMaisCritica, resumir, rodapeDaArea,
   SEM_GALPAO, SEM_LOCAL, semaforo, type EntradaPlanta, type QuebraPlanta,
 } from "@/lib/planta3d/regras";
 import type { Equipamento, Nota, Operacao, Ordem } from "@/lib/wcm/preparo";
@@ -228,5 +228,45 @@ describe("demonstração e paleta", () => {
     for (const t of Object.values(TOKENS)) expect(css, t).toMatch(new RegExp(`${t}\\s*:`));
     const cena = readFileSync(join(__dirname, "..", "app", "(app)", "planta_3d", "Cena3d.tsx"), "utf8");
     expect(cena).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+});
+
+describe("rodapé: acompanhamento e abas", () => {
+  const o = (x: Partial<Ordem>) => ordem("50", { entrada: HOJE - 10, inicio: HOJE - 8, fim: HOJE - 2, ...x });
+  it("etapas pelos status: nota, ordem, liberada, em execução e encerrada, com dias em cada uma", () => {
+    const e = etapasDaOrdem(o({ statusSistema: "LIB" }), { dataNota: HOJE - 12, data: HOJE - 12 }, [op("50", "0010", "LIB")], HOJE);
+    expect(e.map((x) => [x.id, x.feita, x.atual])).toEqual([["nota", true, false], ["ordem", true, false], ["liberada", true, true],
+      ["execucao", false, false], ["encerrada", false, false]]);
+    expect(e.map((x) => x.dias)).toEqual([2, 2, 8, null, null]);
+    const exec = etapasDaOrdem(o({ statusSistema: "LIB PCNF" }), null, [{ ...op("50", "0010", "CONF"), fimReal: HOJE - 5 }], HOJE);
+    expect(exec.find((x) => x.id === "nota")).toMatchObject({ feita: false, data: null });
+    expect(exec.find((x) => x.atual)?.id).toBe("execucao");
+    expect(exec.find((x) => x.id === "execucao")).toMatchObject({ data: HOJE - 5, dias: 5 });
+    const fim = etapasDaOrdem(o({ statusSistema: "LIB CONF ENTE", situacao: "Concluída" }), null, [{ ...op("50", "0010", "CONF"), fimReal: HOJE - 3 }], HOJE);
+    expect(fim.find((x) => x.atual)?.id).toBe("encerrada");
+    expect(fim.every((x) => x.id === "nota" || x.feita)).toBe(true);
+  });
+  it("ordem mais crítica: prioridade, depois quebra, depois a mais antiga", () => {
+    const os = [ordem("1", { prioridade: "3", entrada: HOJE - 30 }), ordem("2", { prioridade: "1", entrada: HOJE - 1 }),
+      ordem("3", { prioridade: "1", tipo: "YM11", entrada: HOJE - 1 }), ordem("4", { prioridade: "", entrada: HOJE - 90 })];
+    expect(ordemMaisCritica(os, HOJE)?.ordem.ordem).toBe("3");
+    expect(ordemMaisCritica(os.slice(0, 2), HOJE)?.ordem.ordem).toBe("2");
+    expect(ordemMaisCritica([ordem("5", { prioridade: "2", entrada: HOJE - 3 }), ordem("6", { prioridade: "2", entrada: HOJE - 9 })], HOJE)?.ordem.ordem).toBe("6");
+    expect(ordemMaisCritica([ordem("7", { situacao: "Concluída" })], HOJE)).toBeNull();
+  });
+  it("rodapé da área: ordens abertas, quebras do período e peças (sem saldo primeiro, armários UBM, preço só com valores)", () => {
+    const e = entrada();
+    const pecas = { vinculos: (c: string) => (c === "100" ? ["M1", "M2"] : c === "102" ? ["M2"] : []),
+      saldo: new Map([["M1", { descricao: "ROLAMENTO", um: "UN", estoque: 3 }], ["M2", { descricao: "CORREIA", um: "UN", estoque: 0 }]]),
+      armarios: new Map([["M1", ["UBM-01"]]]), preco: null };
+    const r = rodapeDaArea(e, "PRENSAS", 30, pecas);
+    expect(r.acompanhamento?.ordem).toBe("1");
+    expect(r.ordens.map((x) => x.ordem)).toEqual(["1"]);
+    expect(r.totalQuebras).toBe(1);
+    expect(r.pecas.map((p) => p.material)).toEqual(["M2", "M1"]);
+    expect(r.pecas[0].equipamentos).toEqual(["Prensa hidráulica 01", "Prensa hidráulica 02"]);
+    expect(r.pecas[1]).toMatchObject({ armarios: ["UBM-01"], preco: null, estoque: 3 });
+    expect(rodapeDaArea(e, "PRENSAS", 30, { ...pecas, preco: (m) => (m === "M1" ? 12.5 : null) }).pecas[1].preco).toBe(12.5);
+    expect(rodapeDaArea(e, "PRENSAS", 30, null).pecas).toEqual([]);
   });
 });
