@@ -16,6 +16,7 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
     { id: "busca", titulo: "Buscar", icone: "Search", rota: "/busca", oculta: true },
     { id: "suporte", titulo: "Suporte Técnico", icone: "LifeBuoy", rota: "/suporte" },
     { id: "indicadores_sim", titulo: "Indicadores SIM (MP)", icone: "Gauge", rota: "/indicadores_sim" },
+    { id: "planta_3d", titulo: "Planta 3D", icone: "Box", rota: "/planta_3d" },
   ] },
   { titulo: "Confiabilidade", abas: [
     { id: "confiabilidade", titulo: "Quebras, MTBF e MTTR", icone: "ShieldCheck", rota: "/confiabilidade" },

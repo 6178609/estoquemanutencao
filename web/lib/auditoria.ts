@@ -52,6 +52,8 @@ export const ACOES: Record<string, string> = {
   machine_ledger_codigo: "Confirmou código SAP de componente pela referência (Machine Ledger)",
   machine_ledger_listas: "Enviou o export das listas de tarefas (Machine Ledger)",
   ubm_lancada: "Marcou retirada da UBM como lançada na ordem (antigo)",
+  planta_3d_layout: "Salvou o layout da Planta 3D (ilhas e prédios)",
+  planta_3d_restaurar: "Restaurou a grade automática das ilhas da Planta 3D",
 };
 
 export interface Evento {

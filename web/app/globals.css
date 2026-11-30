@@ -221,6 +221,9 @@ main .grid > .rounded-cartao:nth-child(6) { animation-delay: .2s; }  main .grid 
 .aviso-entra { animation: entra-suave var(--dur-media) var(--ease-entrar) both; }
 .menu-entra { animation: entra-menu var(--dur-rapida) var(--ease-entrar) both; transform-origin: top left; }
 .gaveta-entra-esquerda { animation: entra-esquerda var(--dur-lenta) var(--ease-entrar) both; }
+/* painel da Planta 3D: entra pela direita, deslocamento curto (8 px) e opacidade */
+@keyframes entra-direita { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.gaveta-entra-direita { animation: entra-direita var(--dur-lenta) var(--ease-entrar) both; }
 .fundo-entra { animation: entra-fundo var(--dur-media) var(--ease-entrar) both; }
 
 /* menu: item ativo iluminado (marcador lima com brilho) */

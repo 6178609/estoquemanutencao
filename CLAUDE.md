@@ -153,6 +153,24 @@
   nota sem ordem, o vazio conta como 1 ordem distinta no numerador (`resumoNotas`); o cartão "Ordens" mostra as distintas sem o vazio.
 - O preparo lê também Conds.instal. (IW38/IW38OP), Localização e Campo de ordenação (IW38OP) e Campo de ordenação (IW28), campos opcionais.
 
+## Planta 3D (aba `planta_3d`, pedido do usuário, 30/11/2026)
+- A fábrica em 3D (grupo Visão geral), no estilo do vídeo "WareTrack" com a paleta do site. Spec `docs/superpowers/specs/2026-11-30-planta-3d-design.md`.
+  Regras puras em `web/lib/planta3d/regras.ts` (área = Denominação do loc.instalação; semáforo: vermelho = quebra em 7 dias ou ≥ 6 ordens
+  abertas por equipamento ativo, amarelo = quebra no período ou ≥ 3; inativos fora pela regra `inativo`; preventivas/Tx. Execução pela
+  regra do P1M; acompanhamento Nota → Ordem → Liberada → Em execução → Encerrada; rodapé Ordens/Quebras/Peças), servidor
+  `lib/planta3d/dados.ts`, rota `app/api/planta_3d` (detalhe, busca `casaTermos`, gravação). Testes `testes/planta3d*.test.ts`, e2e `e2e/planta3d.spec.ts`.
+- **Prédios em `lib/planta3d/layout.ts` (`PREDIOS_CONFIG`, marcados pelo usuário em 30/11/2026 sobre a vista de satélite — a imagem não vai
+  para o site):** Galpão 1 (GAL1), Galpão 2 (GAL2) e Galpão 3 (GAL3 = metade de baixo do Galpão 2), Almoxarifado, Fase 1 (hibernado, apagado),
+  ETE, Resíduos + Dry Blend, Gerador e subestação, Utilidades (UTIL, com os prédios do entorno) e Anexos (ADMIN); área → prédio por
+  palavra-chave no nome (DRY BLEND, ETE, GERADOR, ALMOX…) e depois pela Localização; o resto (DESEN, SRI, F26, 0001, vazio) vai para o ponto
+  "Outros" (um pino que abre as áreas agregadas). Cores da cena só dos tokens CSS (`lib/planta3d/paleta.ts`, teste confere).
+- Three.js só nesta aba (`dynamic`, InstancedMesh, quadro sob demanda; rótulos em DOM por cima do canvas — o `Html` do drei quebrava ao
+  desmontar). Celular (< 768 px), sem WebGL ou "reduzir movimento": planta 2D com o mesmo painel e rodapé. Custo e preço só com `podeVerValores`.
+- "Editar planta": só `podeEditar` fora de Terceiro/Manutentor e fora da demonstração; plano visto de cima (arrastar, redimensionar, girar,
+  setas), associação Localização/palavras → prédio; grava `planta_3d.json` inteiro (ilhas pelo nome da área, prédios `galpao:<chave>`,
+  `oculto` para tirar um da configuração), validado no servidor (`itensParaGravar`), auditoria `planta_3d_layout`/`planta_3d_restaurar`.
+  Demonstração: fábrica fictícia em `lib/planta3d/demo.ts`.
+
 ## Equipamentos repaginados (pedido do usuário, 30/11/2026)
 - Aba `equipamentos` com 4 sub-abas: **Equipamentos** (padrão: lista do IH08 inteiro, `app/(app)/equipamentos/Lista.tsx`), Gestão de
   ativos (gráficos de sempre; `?visao=Gestão de ativos&eq=` e `?at=` levam à biblioteca), Cadastro de equipamentos e Análise pelas ordens.
