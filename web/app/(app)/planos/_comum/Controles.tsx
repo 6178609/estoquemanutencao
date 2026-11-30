@@ -33,7 +33,8 @@ function useAplicar(limpar: string[] = []) {
     const p = new URLSearchParams(params.toString());
     for (const k of limpar) p.delete(k);
     for (const [k, v] of Object.entries(mudar)) {
-      const s = Array.isArray(v) ? v.join(",") : v;
+      // valores com vírgula (texto livre do SAP, ex.: "BOMBA, RECALQUE") vão separados por "|"
+      const s = Array.isArray(v) ? v.join(v.some((x) => x.includes(",")) ? "|" : ",") : v;
       if (s) p.set(k, s); else p.delete(k);
     }
     iniciar(() => router.push(`${rota}?${p.toString()}`, { scroll: false }));

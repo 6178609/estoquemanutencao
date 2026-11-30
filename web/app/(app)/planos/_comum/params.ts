@@ -8,7 +8,11 @@ export const um = (p: Params, k: string): string => {
   const v = p[k];
   return (Array.isArray(v) ? v[0] : v ?? "").trim();
 };
-export const lista = (p: Params, k: string): string[] => um(p, k).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 80);
+/** Lista do endereço: separada por "|" quando algum valor tem vírgula (ver <Controles>), senão por ",". */
+export const lista = (p: Params, k: string): string[] => {
+  const s = um(p, k);
+  return s.split(s.includes("|") ? "|" : ",").map((x) => x.trim()).filter(Boolean).slice(0, 80);
+};
 export const ligado = (p: Params, k: string) => um(p, k) === "1";
 export const diaDe = (p: Params, k: string): Dia | null => deIsoDia(um(p, k));
 export const iso = paraIso;

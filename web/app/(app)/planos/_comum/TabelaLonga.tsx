@@ -54,12 +54,14 @@ function BotaoCopiar({ colunas, linhas }: { colunas: string[]; linhas: Celula[][
   );
 }
 
-export function TabelaLonga({ colunas, linhas, links, altura = 520, csv, rotuloCsv, copiar, vazio = "Nada para mostrar.", rodape }: {
+export function TabelaLonga({ colunas, linhas, links, altura = 520, csv, rotuloCsv, copiar, vazio = "Nada para mostrar.", rodape, cabecalho }: {
   colunas: Coluna[]; linhas: Celula[][]; links?: (string | null)[]; altura?: number; csv?: string;
   /** texto do botão de download (padrão "Baixar CSV"; o arquivo abre no Excel) */
   rotuloCsv?: string;
   /** botão "Copiar" (tabela separada por tabulação, para colar no Excel) */
   copiar?: boolean; vazio?: string; rodape?: string;
+  /** "verde": cabeçalho no verde de ação com texto branco (Indicadores F26) */
+  cabecalho?: "verde";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const ALT = 36;
@@ -80,7 +82,8 @@ export function TabelaLonga({ colunas, linhas, links, altura = 520, csv, rotuloC
       )}
       <div ref={ref} className="overflow-auto rounded-xl border border-borda" style={{ maxHeight: altura }}>
         <div style={{ minWidth: minimo }}>
-          <div className="sticky top-0 z-[2] grid border-b border-borda bg-superficie-2 text-[11.5px] font-medium text-texto-3"
+          <div className={clsx("sticky top-0 z-[2] grid border-b border-borda text-[11.5px] font-medium",
+            cabecalho === "verde" ? "bg-[var(--tinta)] font-semibold text-[var(--tinta-texto)]" : "bg-superficie-2 text-texto-3")}
             style={{ gridTemplateColumns: modelo }}>
             {colunas.map((c, j) => (
               <div key={c.titulo + j} title={c.dica} className={clsx("truncate px-3 py-2", (c.num || c.centro) && "text-right", c.centro && "text-center", fixa(j))}>{c.titulo}</div>

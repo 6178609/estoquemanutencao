@@ -17,6 +17,8 @@ import { Numeros } from "../ordens/_comum/Numeros";
 import { TabelaDados } from "../ordens/_comum/TabelaDados";
 import { eixoTempo } from "../ordens/_comum/tempo";
 import { faixaDe, paginar, type Params } from "../ordens/_comum/url";
+import { AbasNotas } from "./AbasNotas";
+import { BacklogF26 } from "./BacklogF26";
 import { COLUNAS, FAIXAS_IDADE, type CampoFn, comCampo, linha, notasDaPagina, ordenarNotas } from "./dados";
 
 export const metadata: Metadata = { title: "Notas" };
@@ -30,8 +32,10 @@ const pct = (n: number, d: number) => (d ? pctFmt.format(n / d) : "—");
 export default async function Notas(props: { searchParams: Promise<Params> }) {
   await exigir("notas");
   const params = await props.searchParams;
+  if (params.vista === "backlog") return <BacklogF26 params={params} />;
   const c = await contexto(params);
-  if (!c.b.notas.dados) return <PaginaWcm barra={barra(c)}><Cabecalho titulo="Notas de manutenção" /><SemDados base="IW28 (notas)" /></PaginaWcm>;
+  const abas = <AbasNotas params={params} atual="notas" />;
+  if (!c.b.notas.dados) return <PaginaWcm barra={barra(c)}><Cabecalho titulo="Notas de manutenção" />{abas}<SemDados base="IW28 (notas)" /></PaginaWcm>;
   const temOrdens = !!c.b.ordens.dados;
   const [[atual, anterior], serie] = temOrdens ? await Promise.all([resultados(c), serieMensal(c)]) : [[{}, {}], []] as const;
   const { base, filtradas } = notasDaPagina(c, params);
@@ -54,6 +58,7 @@ export default async function Notas(props: { searchParams: Promise<Params> }) {
     <PaginaWcm barra={barra(c)}>
       <Cabecalho titulo="Notas de manutenção," destaque="o que a fábrica pediu e ainda espera." sobre="IW28 · Confiabilidade"
         subtitulo="Pedidos e falhas registrados pela fábrica: o que ainda não virou ordem, o que parou máquina e onde se repete." />
+      {abas}
 
       {temOrdens && (
         <Secao titulo="Indicadores" destaque="do recorte" sub={`${regra}. Passe o mouse no nome para ver a fórmula.`}>

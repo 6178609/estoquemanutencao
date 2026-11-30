@@ -45,6 +45,7 @@ const IW38_COLUNAS: Record<string, string[]> = {
   Inicio: ["DATA BASE DO INICIO", "INICIO BASE", "DATA INICIO"], Fim: ["DATA BASE DO FIM", "FIM BASE", "DATA FIM"],
   Entrada: ["DATA DE ENTRADA", "^CRIADO EM$"], CriadoPor: ["CRIADO POR"],
   CustoReal: ["CUSTOS? TOT.*REA", "CUSTO.*REA", "CUSTOS? TOT"], CustoPlanejado: ["CUSTOS? TOT.*PLAN", "CUSTO.*PLAN", "CUSTO.*ESTIM"],
+  Conds: ["^CONDS INSTAL", "CONDICAO.*INSTAL"],
   // por último: o padrão solto não pode roubar a coluna de outro campo
   Campo: ["CAMPO DE ORDENACAO", "CAMPO ORDENACAO", "CAMPO.*ORDEN"],
 };
@@ -80,6 +81,8 @@ export interface Ordem {
   diasEmAberto: number | null; duracao: number | null; equipChave: string; setor: string; busca: string;
   /** Campo de ordenação da ordem (IW38), em maiúsculas; "" quando o export não tem a coluna. */
   campo: string;
+  /** Conds.instal. da ordem (IW38), a "Situação" dos Indicadores F26; "" quando o export não tem a coluna. */
+  conds?: string;
 }
 
 /** Atraso e dias em aberto da ordem numa data de referência ("hoje" dos indicadores = data dos dados). */
@@ -125,7 +128,7 @@ export function prepararIw38(cru: Crua[], hoje: Dia, excluir = true): { ordens: 
       situacao, data: inicio ?? entrada ?? fim, ...atrasoDaOrdem({ situacao, inicio, fim, entrada }, hoje),
       duracao: dur != null && dur >= 0 && dur < 3650 ? dur : null,
       equipChave: base.equipamento || base.objeto, setor: setorDoCentro(base.centroTrabalho),
-      campo: pega(l, c.Campo).trim().toUpperCase(),
+      campo: pega(l, c.Campo).trim().toUpperCase(), conds: pega(l, c.Conds),
       busca: chave([ordem, base.texto, base.equipamento, base.objeto, base.local, base.plano, base.criadoPor, base.statusUsuario].join(" ")),
     });
   }
@@ -193,6 +196,8 @@ export interface Operacao {
   ordem: string; operacao: string; tipo: string; centroTrabalho: string; equipamento: string; objeto: string; local: string;
   textoOperacao: string; unidade: string; statusSistema: string; horas: number; pessoas: number;
   inicio: Dia | null; fimReal: Dia | null; concluida: boolean; cancelada: boolean; setor: string;
+  /** Campo de ordenação, Localização e Conds.instal. da própria IW38OP (Indicadores F26); "" sem a coluna. */
+  campo?: string; localizacao?: string; conds?: string;
 }
 
 export function prepararOperacoes(cru: Crua[], excluir = true): Operacao[] {
@@ -202,6 +207,8 @@ export function prepararOperacoes(cru: Crua[], excluir = true): Operacao[] {
     TextoOperacao: ["TXT BREVE OPERACAO", "TEXTO.*OPERACAO"], Trabalho: ["^TRABALHO$"], Unidade: ["UNIDADE DO TRABALHO", "UNID.*TRAB"],
     Pessoas: ["^NUMERO$", "N PESSOAS"], StatusSistema: ["STATUS DO SISTEMA"],
     Inicio: ["1A DATA DE INICIO", "DATA DE INICIO", "ULTIMA DATA INICIO"], FimReal: ["DATA DO FIM REAL"],
+    Localizacao: ["^LOCALIZACAO$"], Conds: ["^CONDS INSTAL", "CONDICAO.*INSTAL"],
+    Campo: ["CAMPO DE ORDENACAO", "CAMPO ORDENACAO", "CAMPO.*ORDEN"],
   });
   const out: Operacao[] = [];
   for (const l of cru) {
@@ -211,6 +218,7 @@ export function prepararOperacoes(cru: Crua[], excluir = true): Operacao[] {
       ordem, operacao: pega(l, c.Operacao), tipo: pega(l, c.Tipo), centroTrabalho: pega(l, c.CentroTrabalho),
       equipamento: pega(l, c.Equipamento), objeto: pega(l, c.Objeto), local: pega(l, c.Local),
       textoOperacao: pega(l, c.TextoOperacao), unidade: pega(l, c.Unidade), statusSistema: pega(l, c.StatusSistema),
+      campo: pega(l, c.Campo).trim().toUpperCase(), localizacao: pega(l, c.Localizacao), conds: pega(l, c.Conds),
     };
     if (excluir && foraDaVisao({ "Centro de trabalho": o.centroTrabalho, "Local de instalação": o.local, "Objeto técnico": o.objeto })) continue;
     const toks = new Set(o.statusSistema.split(/\s+/).filter(Boolean));
@@ -234,6 +242,8 @@ export interface Nota {
   inicioAvaria: Dia | null; fimAvaria: Dia | null; dataNota: Dia | null; comParada: boolean; horasParado: number;
   comOrdem: boolean; data: Dia | null; dias: number | null; equipChave: string; setor: string;
   tipoOrdem: string; quebra: boolean;
+  /** Campo de ordenação da própria nota (IW28), a TAG dos Indicadores F26; "" sem a coluna. */
+  campo?: string;
 }
 
 export function prepararNotas(cru: Crua[], hoje: Dia, excluir = true): Nota[] {
@@ -244,6 +254,7 @@ export function prepararNotas(cru: Crua[], hoje: Dia, excluir = true): Nota[] {
     Parada: ["^PARADA$"], DuracaoParada: ["DURACAO DA PARADA"],
     InicioAvaria: ["^INICIO (DA )?AVARIA$", "^(DATA )?INICIO (DA )?AVARIA"], FimAvaria: ["^FIM (DA )?AVARIA$", "^(DATA )?FIM (DA )?AVARIA"],
     DataNota: ["DATA DA NOTA"], CriadoPor: ["CRIADO POR"], Abc: ["CODIGO ABC", "^ABC$"], Plano: ["PLANO DE MANUTENCAO"],
+    Campo: ["CAMPO DE ORDENACAO", "CAMPO ORDENACAO", "CAMPO.*ORDEN"],
   });
   const out: Nota[] = [];
   for (const l of cru) {
@@ -253,6 +264,7 @@ export function prepararNotas(cru: Crua[], hoje: Dia, excluir = true): Nota[] {
       nota, ordem: pega(l, c.Ordem), tipoNota: pega(l, c.TipoNota), descricao: pega(l, c.Descricao), equipamento: pega(l, c.Equipamento),
       objeto: pega(l, c.Objeto), local: pega(l, c.Local), centroTrabalho: pega(l, c.CentroTrabalho), localizacao: pega(l, c.Localizacao),
       notificador: pega(l, c.Notificador), criadoPor: pega(l, c.CriadoPor), codigoAbc: pega(l, c.Abc), plano: pega(l, c.Plano),
+      campo: pega(l, c.Campo).trim().toUpperCase(),
     };
     if (excluir && foraDaVisao({ "Centro de trabalho": n.centroTrabalho, "Localização": n.localizacao,
       "Local de instalação": n.local, "Objeto técnico": n.objeto })) continue;
