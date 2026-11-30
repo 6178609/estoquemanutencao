@@ -10,7 +10,7 @@ import * as hh from "@/lib/wcm/hh";
 import * as ind from "@/lib/wcm/indicadores";
 
 /**
- * Gravações do Gerenciador de HH — o mesmo cadastro (hh_disponibilidade.json).
+ * Gravações da equipe (sub-aba Equipe do Controle de HH; antes, Gerenciador de HH) — o cadastro hh_disponibilidade.json.
  * Só editor/administrador; mesclar=true (só os campos informados mudam).
  */
 type Resposta = { ok: true; msg: string } | { ok: false; erro: string };
@@ -18,15 +18,15 @@ type Resposta = { ok: true; msg: string } | { ok: false; erro: string };
 const MATRICULA = /^[\w.\-]{1,30}$/;
 
 async function quem() {
-  const u = await autorizar("gestao_hh", true);
+  const u = await autorizar("agenda_hh", true);
   return u ? u.nome || u.login : null;
 }
 
 /** Férias e treinamentos também são lançados pela aba Treinamentos e férias: quem só edita essa aba mexe só
- * nesses dois tipos (afastamento, licença… continuam na Gestão de HH). */
+ * nesses dois tipos (afastamento, licença… ficam na sub-aba Equipe do Controle de HH). */
 const TIPOS_TREINAMENTOS_FERIAS = new Set(["Férias", "Treinamento"]);
 async function quemAusencias(): Promise<{ usuario: string; podeTipo: (tipo: string) => boolean } | null> {
-  const g = await autorizar("gestao_hh", true);
+  const g = await autorizar("agenda_hh", true);
   if (g) return { usuario: g.nome || g.login, podeTipo: () => true };
   const t = await autorizar("treinamentos_ferias", true);
   return t ? { usuario: t.nome || t.login, podeTipo: (tipo) => TIPOS_TREINAMENTOS_FERIAS.has(tipo) } : null;
@@ -39,7 +39,7 @@ async function gravar(itens: Record<string, Record<string, unknown> | null | Alt
   } catch (e) {
     return { ok: false, erro: (e as Error).message };
   }
-  revalidatePath("/gestao_hh");
+  revalidatePath("/agenda_hh");
   revalidatePath("/treinamentos_ferias");
   return { ok: true, msg };
 }

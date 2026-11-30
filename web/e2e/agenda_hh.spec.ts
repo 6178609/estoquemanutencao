@@ -9,6 +9,7 @@ const VISOES: [string, RegExp][] = [
   ["Comparativo", /HH disponíveis/],
   ["Cobertura", /Folha de rosto|Cobertura/],
   ["Calendário", /Dias no período/],
+  ["Equipe", /mesmo cadastro\s+usado/],
 ];
 
 test("controle de HH: abre e troca as sub-abas (demonstração)", async ({ page }) => {

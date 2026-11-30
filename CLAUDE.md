@@ -54,6 +54,9 @@
   e Gerenciador de HH (`ABAS_EXCLUIDAS` em `web/lib/navegacao.ts`; ficam fora mesmo marcadas na lista de um usuário; o endereço
   antigo leva ao Painel). O cadastro da equipe e as ausências (`hh_disponibilidade.json`) continuam valendo para Controle de HH,
   Treinamentos e férias, Mapa 52 e indicadores; férias e treinamentos seguem lançados em Treinamentos e férias.
+- **Equipe no Controle de HH (pedido do usuário, 30/11/2026):** a edição do Gerenciador de HH (cadastro da equipe, jornada, %
+  disponível e todas as ausências) virou a sub-aba "Equipe" do Controle de HH (`app/(app)/agenda_hh/Equipe.tsx`, sub-abas pela chave
+  `eq`), com os componentes e ações que ficaram em `app/(app)/gestao_hh/` (sem rota), autorizados por `agenda_hh` + perfil de edição.
 
 ## Controle de HH (aba `agenda_hh`, pedido do usuário, 19/11/2026)
 - Recria no site o antigo "Controle de HH | PCM" (Cloudflare Workers), com 5 sub-abas: Horas disponíveis, Programação,

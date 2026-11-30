@@ -86,7 +86,7 @@ export default async function TreinamentosFerias(props: { searchParams: Promise<
       <PaginaWcm barra={barra(c)} dimensoes={false}>
         {cab}
         <p className="rounded-cartao border border-borda bg-superficie-2 px-5 py-4 text-[14px] text-texto-2">
-          Nenhuma pessoa na equipe cadastrada.
+          Nenhuma pessoa na equipe. Cadastre a equipe em <b>Controle de HH</b> (sub-aba Equipe).
         </p>
       </PaginaWcm>
     );

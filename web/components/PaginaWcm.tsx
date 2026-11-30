@@ -35,13 +35,13 @@ export function Secao({ titulo, destaque, sub, acoes, children }: { titulo: stri
 }
 
 /** Abas internas por endereço (?visao=…), mantendo os filtros. */
-export function AbasVisao({ visoes, atual, params }: { visoes: string[]; atual: string; params: Record<string, string | string[] | undefined> }) {
-  const base = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (k === "visao" || v == null ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x]))));
+export function AbasVisao({ visoes, atual, params, chave = "visao" }: { visoes: string[]; atual: string; params: Record<string, string | string[] | undefined>; chave?: string }) {
+  const base = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (k === chave || v == null ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x]))));
   return (
     <nav className="flex flex-wrap gap-1">
       {visoes.map((v) => {
         const p = new URLSearchParams(base);
-        p.set("visao", v);
+        p.set(chave, v);
         return (
           <Link prefetch={false} key={v} href={`?${p.toString()}`} scroll={false} aria-current={v === atual ? "page" : undefined}
             className={v === atual ? "rounded-full bg-superficie-3 px-4 py-2 text-[13.5px] font-medium text-texto" : "rounded-full px-4 py-2 text-[13.5px] text-texto-3 transition hover:text-texto"}>
