@@ -21,8 +21,9 @@ const IMPORTANTES: Partial<Record<Tipo, Importante[]>> = {
   ],
   ih08: [
     { coluna: "Código ABC", padroes: ["CODIGO ABC", "^ABC$"], impacto: "a criticidade dos equipamentos fica sem classe (Saúde, MRO, Custos por classe)" },
-    { coluna: "Equipamento superior", padroes: ["EQUIPAMENTO SUPERIOR"], impacto: "a Biblioteca do ativo não mostra o equipamento superior" },
+    { coluna: "Equipamento superior", padroes: ["EQUIPAMENTO SUPERIOR"], impacto: "a árvore do ativo (pai → filhos) em Equipamentos e a Biblioteca do ativo ficam sem o equipamento superior" },
     { coluna: "Centro de custo", padroes: ["^CENTRO CUSTO$", "CENTRO DE CUSTO"], impacto: "o centro de custo do equipamento fica “—”" },
+    { coluna: "Campo de ordenação", padroes: ["CAMPO DE ORDENACAO", "CAMPO ORDENACAO"], impacto: "a lista de Equipamentos fica sem a TAG do IH08" },
   ],
   iw38: [
     { coluna: "Prioridade", padroes: ["^PRIORIDADE$", "PRIORIDADE"], impacto: "a prioridade das ordens fica vazia em Ordens" },

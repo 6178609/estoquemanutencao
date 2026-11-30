@@ -91,14 +91,16 @@ export async function Analise({ c, params, cadastra }: { c: Contexto; params: Pa
           <button className="inline-flex h-11 items-center rounded-xl border border-borda bg-superficie px-4 text-[14px] font-medium transition hover:bg-superficie-2">Abrir ficha</button>
         </Form>
         {sel && (tab.some((x) => x.codigo === sel) || c.b.ordens.dados.some((o) => o.equipChave === sel))
-          ? <Ficha c={c} sel={sel} nome={tab.find((x) => x.codigo === sel)?.nome ?? ""} campo={campoEq(sel)} est={est} cadastra={cadastra} />
+          ? <FichaOrdens c={c} sel={sel} nome={tab.find((x) => x.codigo === sel)?.nome ?? ""} campo={campoEq(sel)} est={est} cadastra={cadastra} />
           : sel ? <p className="text-[13px] text-texto-3">Equipamento <b>{sel}</b> não encontrado nas ordens, no IH08 nem no cadastro do site.</p> : null}
       </div>
     </div>
   );
 }
 
-async function Ficha({ c, sel, nome, campo, est, cadastra }: { c: Contexto; sel: string; nome: string; campo: string; est: MapaEstoque | null; cadastra: boolean }) {
+/** Ficha pelas ordens (IW38/IW28/IW47) e o cadastro do site; também usada na ficha do ativo da lista (`semTitulo`). */
+export async function FichaOrdens({ c, sel, nome, campo, est, cadastra, semTitulo }: { c: Contexto; sel: string; nome: string; campo: string; est: MapaEstoque | null;
+  cadastra: boolean; semTitulo?: boolean }) {
   const hist = (c.b.ordens.dados ?? []).filter((o) => o.equipChave === sel).sort((a, b) => (b.data ?? -Infinity) - (a.data ?? -Infinity));
   const info = infoCad(c, sel);
   const temCad = sel in c.cad.equipamentos;
@@ -128,7 +130,7 @@ async function Ficha({ c, sel, nome, campo, est, cadastra }: { c: Contexto; sel:
 
   return (
     <div className="space-y-4">
-      <h3 className="font-display text-[22px] font-medium tracking-[-0.02em]">{campo ? `${campo} · ` : ""}{nome || String(info.nome ?? "") || eqSap?.denominacao || "—"} <span className="tom2">· {sel}</span></h3>
+      {!semTitulo && <h3 className="font-display text-[22px] font-medium tracking-[-0.02em]">{campo ? `${campo} · ` : ""}{nome || String(info.nome ?? "") || eqSap?.denominacao || "—"} <span className="tom2">· {sel}</span></h3>}
       <GradeNumeros colunas={5}>
         <Numero rotulo="Ordens (todas as datas)" valor={inteiroBr(hist.length)} />
         <Numero rotulo="Custo total" valor={brl(custoTotal)} dica="Custo real de todas as ordens do equipamento no IW38." />

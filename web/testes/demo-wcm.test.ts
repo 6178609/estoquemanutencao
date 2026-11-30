@@ -13,7 +13,7 @@ describe("demonstração do motor WCM (dados fictícios)", () => {
     expect(n(b.operacoes)).toBeGreaterThan(n(b.ordens));
     expect(n(b.confirmacoes)).toBeGreaterThan(1000);
     expect(b.notas.dados!.filter((x) => x.quebra).length).toBeGreaterThan(200);
-    expect(n(b.equipamentos)).toBe(48);
+    expect(n(b.equipamentos)).toBe(77); // 48 máquinas + 27 componentes (árvore do ativo) + 2 inativos
     expect(n(b.equipe)).toBe(22);
     expect(b.requisicoes.dados!.filter((r) => r.pendente).length).toBe(40);
     const o = b.ordens.dados!;

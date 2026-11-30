@@ -153,6 +153,18 @@
   nota sem ordem, o vazio conta como 1 ordem distinta no numerador (`resumoNotas`); o cartão "Ordens" mostra as distintas sem o vazio.
 - O preparo lê também Conds.instal. (IW38/IW38OP), Localização e Campo de ordenação (IW38OP) e Campo de ordenação (IW28), campos opcionais.
 
+## Equipamentos repaginados (pedido do usuário, 30/11/2026)
+- Aba `equipamentos` com 4 sub-abas: **Equipamentos** (padrão: lista do IH08 inteiro, `app/(app)/equipamentos/Lista.tsx`), Gestão de
+  ativos (gráficos de sempre; `?visao=Gestão de ativos&eq=` e `?at=` levam à biblioteca), Cadastro de equipamentos e Análise pelas ordens.
+- Lista: busca (código, denominação, TAG = Campo de ordenação do IH08, nº inventário) e filtros no servidor pelo endereço (`lq`, `labc`,
+  `lloc`, `lcc`, `lsis`/`lusu` por palavra do status, `lniv` raiz/filho, `linat`), 50 por página; contadores (total, A, B/C, sem ABC, sem
+  TAG). **Inativo** = status do sistema com INAT (ou MREL), posição "VAGO…" (como na Gestão de ativos) ou "DESATIVAD" na denominação: escondido por padrão, "Mostrar inativos" + selo.
+- Árvore do ativo pelo "Equipamento superior" (pai inexistente ou o próprio = raiz; ciclo não trava, o caminho para e avisa).
+- Ficha única `/equipamentos?eq=<código>` (`FichaAtivo.tsx`; o link das outras abas): IH08 completo, caminho e filhos, a ficha das
+  ordens/notas da Análise (`FichaOrdens`, também para equipamento só com notas na IW28) com os componentes, e os documentos da Biblioteca do ativo (mesmo componente; edita = `podeEditar`).
+- Regras puras em `web/lib/equipamentos/lista.ts`, testes `testes/equipamentosLista.test.ts`, e2e `e2e/equipamentos.spec.ts`. O IH08
+  lê também o Valor de aquisição (opcional); export antigo sem as colunas novas continua valendo. A demonstração tem componentes (filhos) e inativos.
+
 ## Avisos por e-mail
 - Aviso semanal de treinamentos vencendo aos líderes (função Líder, ativo, com e-mail em Usuários): toda segunda 8h
   (cron no `web/vercel.json` → `/api/avisos/treinamentos`, protegido por `CRON_SECRET` (criado em 20/11/2026) — **pendente: sem SMTP na

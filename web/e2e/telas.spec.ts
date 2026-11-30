@@ -202,9 +202,9 @@ test("visualização 3D no celular (390 px): o bloco cabe na tela e a página n�
   expect(medidas.rolagem).toBeLessThanOrEqual(medidas.janela);
 });
 
-test("equipamentos: clicar no ativo abre a biblioteca do ativo (a lista só escolhe o ativo)", async ({ page }) => {
+test("equipamentos: na Gestão de ativos, clicar no ativo abre a biblioteca do ativo", async ({ page }) => {
   const erros = await entrarNaDemo(page);
-  await telaAbriu(page, "/equipamentos");
+  await telaAbriu(page, `/equipamentos?${new URLSearchParams({ visao: "Gestão de ativos" })}`);
   await page.locator('a[href^="/equipamentos/biblioteca?eq="]').first().click();
   await expect(page).toHaveURL(/\/equipamentos\/biblioteca\?eq=/);
   await expect(page.getByRole("heading", { name: "Resumo do ativo" })).toBeVisible();
