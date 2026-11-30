@@ -17,12 +17,14 @@ export function Numero({ rotulo, valor, detalhe, dica, tom }: { rotulo: string; 
   tom?: "critico" | "atencao" | "bom" }) {
   const I = tom === "critico" ? CircleX : tom === "atencao" ? AlertTriangle : tom === "bom" ? CircleCheck : null;
   return (
-    <div className="rounded-cartao border border-borda bg-superficie p-4 transition hover:border-borda-forte" title={dica}>
+    <div className="min-w-0 rounded-cartao border border-borda bg-superficie p-4 transition hover:border-borda-forte" title={dica}>
       <div className="flex items-start justify-between gap-2">
         <div className={clsx("text-[13px] font-medium leading-snug text-texto-2", dica && "cursor-help underline decoration-borda-forte decoration-dotted underline-offset-4")}>{rotulo}</div>
         {I && <><I className="size-4 shrink-0" aria-hidden="true" style={{ color: `var(--st-${tom === "atencao" ? "atencao" : tom})` }} strokeWidth={2} /><span className="sr-only">{tom === "critico" ? "Crítico" : tom === "atencao" ? "Atenção" : "Em dia"}</span></>}
       </div>
-      <div className="num mt-2 font-display text-[28px] font-medium leading-none tracking-[-0.02em]">{valor}</div>
+      {/* valor longo (ex.: R$ com milhares) em fonte menor: cabe no cartão sem quebrar o número nem passar da tela */}
+      <div className={clsx("num mt-2 break-words font-display font-medium leading-none tracking-[-0.02em]",
+        valor.length > 9 ? "text-[18px] sm:text-[22px]" : "text-[22px] sm:text-[28px]")}>{valor}</div>
       {detalhe && <div className="mt-2 text-[12px] leading-snug text-texto-3">{detalhe}</div>}
     </div>
   );

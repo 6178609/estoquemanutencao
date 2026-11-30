@@ -15,8 +15,9 @@ export const CATEGORIAS = ["Mecânico", "Elétrico", "Instrumentação", "Hidrá
 export const SEM_CLASSE = "Sem classe";
 export const NAO_CLASSIFICADO = "(não classificado)";
 const PENDENTES = new Set(["Aberta", "Liberada"]); // "Encerrada sem confirmação" não é backlog (decisão do PCM)
-export const V_ATIVOS = "Gestão de ativos", V_CADASTRO = "Cadastro de equipamentos", V_ANALISE = "Análise pelas ordens (IW38)";
-export const VISOES = [V_ATIVOS, V_CADASTRO, V_ANALISE];
+export const V_LISTA = "Equipamentos", V_ATIVOS = "Gestão de ativos", V_CADASTRO = "Cadastro de equipamentos", V_ANALISE = "Análise pelas ordens (IW38)";
+/** Visões da aba: a lista + ficha do ativo (padrão), os gráficos da gestão de ativos, o cadastro do site e a análise pelas ordens. */
+export const VISOES = [V_LISTA, V_ATIVOS, V_CADASTRO, V_ANALISE];
 /** Rótulo da coluna/campo com o campo de ordenação geral do equipamento (o mesmo do Calendário e da Gestão de MRO). */
 export const ROTULO_CAMPO = "Campo de ordenação";
 /** Padrão de `campoEq`: sem a função, não há coluna de campo (as planilhas e buscas seguem como antes). */

@@ -36,8 +36,33 @@ function gerar(hoje: Dia) {
     return { codigo: String(10_000_100 + i), nome: `${fam} ${String(Math.floor(i / FAMILIAS.length) + 1).padStart(2, "0")}`,
       area: AREAS[i % AREAS.length], abc: i % 5 === 0 ? "A" : i % 3 === 0 ? "C" : "B", centro: CENTROS[i % CENTROS.length] };
   });
-  const ih08: Crua[] = equipamentos.map((e) => ({ Equipamento: e.codigo, "Denominação": e.nome, "Localização": e.area,
-    "Código ABC": e.abc, "Local de instalação": `F26-${e.area}-${e.codigo.slice(-3)}` }));
+  // IH08 completo (fictício): TAG, centro de custo, status, inventário; mais componentes (filhos, pela coluna
+  // "Equipamento superior") e alguns inativos só no IH08 — fora do sorteio das ordens, para não mudar o resto da demo
+  const tagDe = (e: { area: string; codigo: string }) => `${e.area}-EQ-${e.codigo.slice(-3)}`;
+  const ccDe = (area: string) => `CC-${area}`;
+  const ih08: Crua[] = equipamentos.map((e, i) => ({ Equipamento: e.codigo, "Denominação": e.nome, "Localização": e.area,
+    "Código ABC": e.abc, "Local de instalação": `F26-${e.area}-${e.codigo.slice(-3)}`, "Campo de ordenação": i % 11 === 10 ? "" : tagDe(e),
+    "Centro custo": ccDe(e.area), "Status do sistema": "LIDI", "Status usuário": i % 4 === 0 ? "PROD" : "", "Nº inventário": i % 3 === 0 ? `INV-${1000 + i}` : "",
+    "Equipamento superior": "", "Valor de aquisição": "0" }));
+  const COMPONENTES = ["Motor elétrico", "Redutor", "Painel elétrico", "Bomba hidráulica"];
+  let numComp = 10_000_500;
+  for (const [i, e] of equipamentos.slice(0, 12).entries()) {
+    for (const [j, comp] of COMPONENTES.slice(0, 1 + (i % 3)).entries()) {
+      const cod = String(++numComp);
+      ih08.push({ Equipamento: cod, "Denominação": `${comp} - ${e.nome}`, "Localização": e.area, "Código ABC": j === 0 ? e.abc : "",
+        "Local de instalação": `F26-${e.area}-${e.codigo.slice(-3)}`, "Campo de ordenação": `${tagDe(e)}-${String(j + 1).padStart(2, "0")}`,
+        "Centro custo": ccDe(e.area), "Status do sistema": "LIDI", "Status usuário": "", "Nº inventário": "", "Equipamento superior": e.codigo,
+        "Valor de aquisição": "0" });
+      // um nível a mais: o motor do primeiro componente tem um sensor
+      if (i < 3 && j === 0) ih08.push({ Equipamento: String(++numComp), "Denominação": `Sensor de vibração - ${comp}`, "Localização": e.area,
+        "Código ABC": "", "Local de instalação": "", "Campo de ordenação": "", "Centro custo": ccDe(e.area), "Status do sistema": "LIDI",
+        "Status usuário": "", "Nº inventário": "", "Equipamento superior": cod, "Valor de aquisição": "0" });
+    }
+  }
+  ih08.push({ Equipamento: String(++numComp), "Denominação": "Prensa antiga (desativada)", "Localização": "GAL1", "Código ABC": "C",
+    "Local de instalação": "", "Campo de ordenação": "", "Centro custo": ccDe("GAL1"), "Status do sistema": "LIDI", "Equipamento superior": "" },
+  { Equipamento: String(++numComp), "Denominação": "Compressor reserva", "Localização": "UTIL", "Código ABC": "B", "Local de instalação": "",
+    "Campo de ordenação": "UTIL-EQ-RES", "Centro custo": ccDe("UTIL"), "Status do sistema": "INAT LIDI MREL", "Equipamento superior": "" });
   const equipe = Array.from({ length: 22 }, (_, i) => ({ np: String(7_000_100 + i), nome: `${NOMES[i]} ${String.fromCharCode(65 + (i * 7) % 26)}. Exemplo`,
     cargo: i < 2 ? CARGOS[4 + i] : CARGOS[i % 4], centro: CENTROS[i % CENTROS.length] }));
   const equipeCrua: Crua[] = equipe.map((p, i) => ({ "Nº pessoal": p.np, Nome: p.nome, Cargo: p.cargo, "Centro trabalho": p.centro,

@@ -392,6 +392,8 @@ export interface Equipamento {
   /** dados do IH08 completo (vazios num export antigo, que não traz essas colunas) */
   campo: string; centroCusto: string; centroTrabalho: string; statusSistema: string; statusUsuario: string; inventario: string;
   superior: string;
+  /** Valor de aquisição do IH08 (0 sem a coluna ou vazio; quase sempre 0 no SAP) */
+  valorAquisicao?: number;
   /** "IW28" quando o IH08 não traz o código ABC e ele veio da nota mais recente do equipamento (cruzamento.completarAbc) */
   origemAbc?: "IW28";
   /**
@@ -411,6 +413,7 @@ export function prepararEquipamentos(cru: Crua[], excluir = true): Equipamento[]
     Campo: ["CAMPO DE ORDENACAO", "CAMPO ORDENACAO"], CentroCusto: ["^CENTRO CUSTO$", "CENTRO DE CUSTO"],
     CentroTrabalho: ["CENTRO TRAB", "CENTRO DE TRABALHO"], StatusSistema: ["STATUS DO SISTEMA", "STATUS SISTEMA"],
     StatusUsuario: ["STATUS USUARIO"], Inventario: ["INVENTARIO"], Superior: ["EQUIPAMENTO SUPERIOR"],
+    ValorAquisicao: ["VALOR DE AQUISICAO", "VALOR AQUISICAO"],
   }, { Denominacao: "LOC INSTAL", Local: "DENOMINACAO" });
   const vistos = new Set<string>();
   const out: Equipamento[] = [];
@@ -425,7 +428,8 @@ export function prepararEquipamentos(cru: Crua[], excluir = true): Equipamento[]
     const inativo = statusSistema.split(/\s+/).some((s) => STATUS_INATIVO.includes(s)) || /^VAGO\b/.test(chave(e.denominacao));
     out.push({ ...e, desativado: inativo || /DESATIV|INATIV|NAO ESTA NA FABRICA|SUCATA|BAIXAD/.test(chave(e.denominacao)),
       campo: pega(l, c.Campo), centroCusto: pega(l, c.CentroCusto), centroTrabalho: pega(l, c.CentroTrabalho), statusSistema,
-      statusUsuario: pega(l, c.StatusUsuario).toUpperCase().trim(), inventario: pega(l, c.Inventario), superior: pega(l, c.Superior), inativo });
+      statusUsuario: pega(l, c.StatusUsuario).toUpperCase().trim(), inventario: pega(l, c.Inventario), superior: pega(l, c.Superior),
+      valorAquisicao: c.ValorAquisicao ? num0(l[c.ValorAquisicao]) : 0, inativo });
   }
   return out;
 }

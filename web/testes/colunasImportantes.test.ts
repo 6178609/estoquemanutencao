@@ -18,14 +18,14 @@ describe("avisos de colunas importantes no envio", () => {
     expect(avisosDeColunas("mb52", tab(["Material", "Depósito", "Utilização livre", "Valor utiliz.livre"]))).toEqual([]);
   });
 
-  it("IH08 com 5 colunas: avisa Código ABC, equipamento superior e centro de custo", () => {
+  it("IH08 com 5 colunas: avisa Código ABC, equipamento superior, centro de custo e campo de ordenação", () => {
     const a = avisosDeColunas("ih08", tab(["Equipamento", "Denominação do objeto técnico", "Localização", "Local de instalação", "Status do sistema"]));
-    expect(a.map((x) => x.match(/“([^”]+)”/)?.[1])).toEqual(["Código ABC", "Equipamento superior", "Centro de custo"]);
-    expect(avisosDeColunas("ih08", tab(["Equipamento", "Denominação", "Código ABC", "Equipamento superior", "Centro custo"]))).toEqual([]);
+    expect(a.map((x) => x.match(/“([^”]+)”/)?.[1])).toEqual(["Código ABC", "Equipamento superior", "Centro de custo", "Campo de ordenação"]);
+    expect(avisosDeColunas("ih08", tab(["Equipamento", "Denominação", "Código ABC", "Equipamento superior", "Centro custo", "Campo de ordenação"]))).toEqual([]);
   });
 
   it("usa os mesmos padrões da leitura: só \"Centro custo\" exato ou \"Centro de custo\" contam", () => {
-    const base = ["Equipamento", "Denominação", "Código ABC", "Equipamento superior"];
+    const base = ["Equipamento", "Denominação", "Código ABC", "Equipamento superior", "Campo de ordenação"];
     expect(avisosDeColunas("ih08", tab([...base, "Centro de custo"]))).toEqual([]);
     expect(avisosDeColunas("ih08", tab([...base, "Centro custo resp."]))[0]).toMatch(/Centro de custo/);
     // o depósito não pode ser a denominação do depósito (a leitura exclui DENOMINACAO|DESCR)
