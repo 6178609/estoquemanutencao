@@ -69,6 +69,11 @@ Passo a passo completo em [docs/liberacoes.md](liberacoes.md). Lista curta:
 
 ## Histórico de entregas (mais novo primeiro)
 
+- **30/11/2026:** abas excluídas (Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades,
+  Mão de obra e backlog, Gerenciador de HH); equipe no Controle de HH (sub-aba Equipe); Indicadores F26 (P1M em Planos, Backlog
+  em Notas); aba Equipamentos repaginada (lista do IH08, árvore, ficha única); princípios de animação e leis de UX (skill
+  `principios-ux-animacao`). Deploys de produção voltaram a sair (conferidos pelo GitHub).
+
 - **22/11/2026: aba UBM (armário kanban).** Retirada e solicitação pelo QR (celular, foto, ordem/código livres, "lançado na
   ordem pelo SAP Mobile"), saldo e lista de reposição, análise, cadastro de armários com kit (colar lista e Excel), etiquetas
   QR em A4, fluxograma "Como funciona"; login volta ao formulário do QR (`?volta=`). Kit real fica só no repositório de dados.
