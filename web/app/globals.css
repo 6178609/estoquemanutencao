@@ -39,6 +39,14 @@
   --shadow-cartao: 0 1px 2px rgb(9 9 11 / 0.04);
   --shadow-flutuante: 0 24px 48px -16px rgb(9 9 11 / 0.22), 0 2px 6px rgb(9 9 11 / 0.06);
   --radius-cartao: 1rem;
+
+  /* movimento (skill principios-ux-animacao): as classes `transition` do Tailwind usam a duração rápida e a curva padrão;
+     `ease-entrar` / `ease-sair` / `ease-padrao` ficam disponíveis como utilitários. Espelho em lib/movimento.ts. */
+  --ease-entrar: cubic-bezier(0, 0, 0.2, 1);
+  --ease-sair: cubic-bezier(0.4, 0, 1, 1);
+  --ease-padrao: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
 :root {
@@ -83,6 +91,11 @@
   --sombra-1: 0 1px 2px rgb(6 51 31 / 0.05), 0 6px 18px -8px rgb(6 51 31 / 0.10);
   --sombra-2: 0 2px 4px rgb(6 51 31 / 0.05), 0 22px 44px -14px rgb(6 51 31 / 0.26);
   --curva: cubic-bezier(.2, .8, .2, 1);
+  /* durações de movimento: rápida = toque, hover, menu suspenso; média = avisos, abas, cartões e saídas;
+     lenta = entrada de gaveta/diálogo e de blocos. A saída é sempre mais curta que a entrada. */
+  --dur-rapida: 120ms;
+  --dur-media: 200ms;
+  --dur-lenta: 320ms;
   color-scheme: light;
 }
 
@@ -142,7 +155,7 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01
    Em @layer base, para as classes de cada componente continuarem valendo por cima. */
 @layer base {
   main table thead th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-3); font-weight: 600; }
-  main table tbody tr { transition: background-color .15s; }
+  main table tbody tr { transition: background-color var(--dur-rapida) var(--ease-padrao); }
   main table tbody tr:hover { background: color-mix(in srgb, var(--acao) 5%, var(--superficie)); }
   /* a fonte do corpo carrega só 400, 500 e 600: negrito vira semibold */
   b, strong { font-weight: 600; }
@@ -159,10 +172,10 @@ body { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01
 @media print { .tom2 { background: none; color: var(--acao); } }
 
 /* ---- cartões: profundidade, subida ao passar o mouse, faixa da marca no topo e entrada em cascata ---- */
-.rounded-cartao.border { box-shadow: var(--sombra-1); transition: transform .25s var(--curva), box-shadow .25s var(--curva), border-color .25s var(--curva), background-size .3s var(--curva); }
+.rounded-cartao.border { box-shadow: var(--sombra-1); transition: transform var(--dur-media) var(--ease-padrao), box-shadow var(--dur-media) var(--ease-padrao), border-color var(--dur-media) var(--ease-padrao), background-size var(--dur-media) var(--ease-padrao); }
 main .grid > .rounded-cartao.bg-superficie {
   background: var(--grad-faixa) top / 100% 2px no-repeat, var(--superficie);
-  animation: surgir .55s var(--curva) backwards;
+  animation: surgir var(--dur-lenta) var(--ease-entrar) backwards;
 }
 main .grid > .rounded-cartao:nth-child(2) { animation-delay: .04s; } main .grid > .rounded-cartao:nth-child(3) { animation-delay: .08s; }
 main .grid > .rounded-cartao:nth-child(4) { animation-delay: .12s; } main .grid > .rounded-cartao:nth-child(5) { animation-delay: .16s; }
@@ -193,10 +206,22 @@ main .grid > .rounded-cartao:nth-child(6) { animation-delay: .2s; }  main .grid 
 .bg-tinta::after {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.28) 50%, transparent 70%);
-  transform: translateX(-120%); transition: transform .6s var(--curva);
+  transform: translateX(-120%); transition: transform calc(var(--dur-lenta) * 2) var(--ease-padrao);
 }
 @media (hover: hover) { .bg-tinta:hover::after { transform: translateX(120%); } }
 .bg-tinta:active { transform: translateY(1px); }
+
+/* ---- movimento compartilhado (skill principios-ux-animacao) ----
+   Botões (BOTAO_* em components/ui.tsx): afundam a 98% ao tocar (squash) e voltam rápido. Menus suspensos e avisos entram desacelerando;
+   gavetas entram pela borda em --dur-lenta. Só opacity/transform (nada de animar largura, altura ou posição). */
+@keyframes entra-suave { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes entra-menu { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes entra-esquerda { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes entra-fundo { from { opacity: 0; } to { opacity: 1; } }
+.aviso-entra { animation: entra-suave var(--dur-media) var(--ease-entrar) both; }
+.menu-entra { animation: entra-menu var(--dur-rapida) var(--ease-entrar) both; transform-origin: top left; }
+.gaveta-entra-esquerda { animation: entra-esquerda var(--dur-lenta) var(--ease-entrar) both; }
+.fundo-entra { animation: entra-fundo var(--dur-media) var(--ease-entrar) both; }
 
 /* menu: item ativo iluminado (marcador lima com brilho) */
 aside .bg-menu-2, .bg-menu .bg-menu-2 {
@@ -327,8 +352,12 @@ main .rounded-full[style*="--selo-"] { box-shadow: inset 0 0 0 1px color-mix(in 
 @keyframes orbitas-entram { from { opacity: 0; } to { opacity: 1; } }
 .orbitas-entram { animation: orbitas-entram 1.2s ease-out 1.9s both; }
 
+/* reduzir movimento (sistema operacional): sem animação nem transição em lugar nenhum — tudo vai direto ao estado final */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   /* animações em ciclo da tela de entrada: paradas (logo aberta, foguete fora da tela) */
@@ -342,7 +371,7 @@ main .rounded-full[style*="--selo-"] { box-shadow: inset 0 0 0 1px color-mix(in 
 }
 
 /* filtros recalculando: mantém o desenho anterior esmaecido (sem esqueleto piscando) */
-[data-carregando] main { opacity: 0.55; transition: opacity 0.2s; }
+[data-carregando] main { opacity: 0.55; transition: opacity var(--dur-media) var(--ease-padrao); }
 
 /* barra de progresso do topo, enquanto uma aba tocada no menu carrega */
 @keyframes progresso {

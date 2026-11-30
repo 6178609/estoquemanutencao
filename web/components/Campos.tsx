@@ -51,7 +51,7 @@ export function Seletor({ rotulo, opcoes, vazio, dica, erro, className, ...p }: 
 
 export function Mensagem({ tipo = "erro", children }: { tipo?: "erro" | "ok"; children: React.ReactNode }) {
   return (
-    <p role={tipo === "erro" ? "alert" : "status"} className={clsx("rounded-xl border px-3.5 py-2.5 text-sm font-medium",
+    <p role={tipo === "erro" ? "alert" : "status"} className={clsx("aviso-entra rounded-xl border px-3.5 py-2.5 text-sm font-medium",
       tipo === "erro" ? "border-transparent bg-[var(--selo-critico-fundo)] text-[var(--selo-critico-texto)]" : "border-transparent bg-[var(--selo-bom-fundo)] text-[var(--selo-bom-texto)]")}>
       {children}
     </p>

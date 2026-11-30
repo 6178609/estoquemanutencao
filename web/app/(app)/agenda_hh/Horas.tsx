@@ -278,7 +278,7 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
           <Seletor rotulo="Turno *" name="turno" vazio="Selecione" opcoes={Object.fromEntries(R.TURNOS_TECNICO.map((t) => [t, t]))}
             value={d.turno} onChange={mudar("turno")} erro={erros.turno} />
           <Campo rotulo="Área de atuação *" name="area" value={d.area} onChange={mudar("area")} maxLength={60} erro={erros.area} placeholder="Ex.: Mecânica" />
-          <Campo rotulo="Jornada diária (horas) *" name="jornada" type="number" min={1} max={24} step={0.5} value={d.jornada} onChange={mudar("jornada")} erro={erros.jornada} />
+          <Campo rotulo="Jornada diária (horas) *" name="jornada" inputMode="decimal" placeholder="Ex.: 8 ou 7,5" value={d.jornada} onChange={mudar("jornada")} erro={erros.jornada} />
           <Campo rotulo="Data de folga" name="folga" type="date" value={d.folga} onChange={mudar("folga")} erro={erros.folga}
             dica="A jornada dessa data é descontada da disponibilidade." />
         </div>

@@ -6,6 +6,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BotaoEnviar } from "./BotaoEnviar";
 import { Carregando } from "./Carregando";
 
 import { Icone } from "./Icone";
@@ -112,7 +113,10 @@ export function Shell({ grupos, pessoa, sair, children }: {
     const t = setTimeout(() => setDestino(null), 20_000);
     return () => clearTimeout(t);
   }, [destino]);
+  // fechou porque tocou numa aba: o foco não volta ao botão do menu (a página nova assume)
+  const saiuPorLink = useRef(false);
   const navegar = (href: string) => {
+    saiuPorLink.current = true;
     setAberto(false);
     if (href !== rota) setDestino(href);
   };
@@ -130,7 +134,18 @@ export function Shell({ grupos, pessoa, sair, children }: {
   }, []);
   // a gaveta do celular leva o foco para o botão de fechar ao abrir (Escape fecha; o foco não fica no menu de trás)
   const botaoFechar = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (aberto) botaoFechar.current?.focus(); }, [aberto]);
+  const botaoAbrir = useRef<HTMLButtonElement>(null);
+  const estavaAberto = useRef(false);
+  useEffect(() => {
+    if (aberto) botaoFechar.current?.focus();
+    // fechou (Esc, fundo ou X): o foco volta ao botão que abriu, se ficou perdido dentro da gaveta escondida ou no corpo
+    else if (estavaAberto.current && !saiuPorLink.current) {
+      const ativo = document.activeElement;
+      if (!ativo || ativo === document.body || document.getElementById("gaveta-menu")?.contains(ativo)) botaoAbrir.current?.focus();
+    }
+    estavaAberto.current = aberto;
+    saiuPorLink.current = false;
+  }, [aberto]);
   const terminou = useCallback(() => setDestino(null), []);
   const caminho = caminhoDe(grupos, rota);
   // a busca só aparece para quem pode abrir /busca (o layout já filtra os grupos por função)
@@ -149,9 +164,9 @@ export function Shell({ grupos, pessoa, sair, children }: {
         </div>
       )}
       <form action={sair}>
-        <button aria-label="Sair" title="Sair" className="grid size-11 place-items-center rounded-lg text-menu-texto transition hover:bg-white/8">
+        <BotaoEnviar soIcone enviando="Saindo…" aria-label="Sair" title="Sair" className="grid size-11 place-items-center rounded-lg text-menu-texto transition hover:bg-white/8">
           <LogOut className="size-4" />
-        </button>
+        </BotaoEnviar>
       </form>
     </div>
   );
@@ -190,7 +205,7 @@ export function Shell({ grupos, pessoa, sair, children }: {
               <Search className="size-5" />
             </Link>
           )}
-          <button onClick={() => setAberto(true)} aria-label="Abrir menu" aria-expanded={aberto} aria-controls="gaveta-menu" className="grid size-11 place-items-center rounded-xl text-white transition hover:bg-white/8">
+          <button ref={botaoAbrir} onClick={() => setAberto(true)} aria-label="Abrir menu" aria-expanded={aberto} aria-controls="gaveta-menu" className="grid size-11 place-items-center rounded-xl text-white transition hover:bg-white/8">
             <Menu className="size-5" />
           </button>
         </div>
@@ -198,8 +213,9 @@ export function Shell({ grupos, pessoa, sair, children }: {
       {/* a gaveta fica montada (só escondida) para o link tocado avisar quando a navegação terminar */}
       <div id="gaveta-menu" className={clsx("fixed inset-0 z-40 lg:hidden", !aberto && "hidden")} aria-hidden={!aberto}
         onKeyDown={(e) => { if (e.key === "Escape") setAberto(false); }}>
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setAberto(false)} />
-        <div className="absolute inset-y-0 left-0 flex w-[86%] max-w-[320px] flex-col bg-menu text-menu-texto shadow-flutuante">
+        <div className="fundo-entra absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setAberto(false)} />
+        {/* entra pela borda de onde vem (esquerda) desacelerando; fechar é imediato (saída mais rápida que a entrada) */}
+        <div role="dialog" aria-modal="true" aria-label="Menu" className="gaveta-entra-esquerda absolute inset-y-0 left-0 flex w-[86%] max-w-[320px] flex-col bg-menu text-menu-texto shadow-flutuante">
           <div className="flex items-center justify-between p-4">
             <Marca claro />
             <button ref={botaoFechar} onClick={() => setAberto(false)} aria-label="Fechar menu" className="grid size-11 place-items-center rounded-xl text-white transition hover:bg-white/8">
@@ -216,7 +232,7 @@ export function Shell({ grupos, pessoa, sair, children }: {
           <div className="barra-progresso h-full w-1/3 rounded-full bg-[var(--acao)]" />
         </div>
       )}
-      <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+      <main id="conteudo" tabIndex={-1} aria-busy={carregando || undefined} className="min-w-0 flex-1 focus:outline-none">
         <FaixaMarca />
         {/* barra do computador: caminho da página à esquerda; busca à direita */}
         <div className="nao-imprimir hidden items-center gap-4 border-b border-borda bg-superficie px-8 py-2.5 lg:flex">

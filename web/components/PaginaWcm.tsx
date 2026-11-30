@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -44,7 +45,8 @@ export function AbasVisao({ visoes, atual, params, chave = "visao" }: { visoes: 
         p.set(chave, v);
         return (
           <Link prefetch={false} key={v} href={`?${p.toString()}`} scroll={false} aria-current={v === atual ? "page" : undefined}
-            className={v === atual ? "rounded-full bg-superficie-3 px-4 py-2 text-[13.5px] font-medium text-texto" : "rounded-full px-4 py-2 text-[13.5px] text-texto-3 transition hover:text-texto"}>
+            className={clsx("inline-flex min-h-11 items-center rounded-full px-4 py-2 text-[13.5px] transition",
+              v === atual ? "bg-superficie-3 font-medium text-texto" : "text-texto-3 hover:bg-superficie-2 hover:text-texto")}>
             {v}
           </Link>
         );
@@ -55,7 +57,7 @@ export function AbasVisao({ visoes, atual, params, chave = "visao" }: { visoes: 
 
 export function Aviso({ children, tom = "laranja" }: { children: React.ReactNode; tom?: "laranja" | "azul" }) {
   return (
-    <div className="flex gap-3 rounded-cartao border border-borda bg-superficie-2 px-4 py-3 text-[13.5px] text-texto-2">
+    <div className="aviso-entra flex gap-3 rounded-cartao border border-borda bg-superficie-2 px-4 py-3 text-[13.5px] text-texto-2">
       <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: tom === "azul" ? "var(--serie-1)" : "var(--st-serio)" }} />
       <div>{children}</div>
     </div>
