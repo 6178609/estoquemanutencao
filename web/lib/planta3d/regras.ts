@@ -1,0 +1,356 @@
+import { normalizarBusca } from "@/lib/dados/texto";
+import { casaTermos, inativo as inativoLista } from "@/lib/equipamentos/lista";
+import { linhasP1M, mesDe, resumoP1M } from "@/lib/indicadoresF26/regras";
+import type { Equipamento, Nota, Operacao, Ordem } from "@/lib/wcm/preparo";
+import { PENDENTES } from "@/lib/wcm/preparo";
+import type { Dia } from "@/lib/wcm/util";
+
+/**
+ * Regras puras da Planta 3D (aba `planta_3d`, spec docs/superpowers/specs/2026-11-30-planta-3d-design.md): áreas (locais de
+ * instalação) e galpões (Localização), semáforo, resumo por área e por galpão, grade automática das ilhas e detalhe da área.
+ * Nada aqui lê arquivo: o servidor (`dados.ts`) monta a entrada a partir das bases do SAP. Testado em testes/planta3d.test.ts.
+ */
+
+export const SEM_LOCAL = "Sem local";
+export const SEM_GALPAO = "Sem galpão";
+/** Seletor de galpão: "" = toda a fábrica. */
+export const TODA_FABRICA = "";
+
+/**
+ * Limites do semáforo (por área, no período):
+ * - vermelho: quebra nos últimos `diasAlerta` dias OU backlog ≥ `backlogAlto` ordens abertas por equipamento ativo;
+ * - amarelo: quebra no período OU backlog ≥ `backlogMedio` ordens abertas por equipamento ativo;
+ * - verde: o resto. Área sem equipamento ativo conta como 1 equipamento (o backlog não vira infinito).
+ */
+export const LIMITES = { diasAlerta: 7, backlogAlto: 6, backlogMedio: 3 } as const;
+
+export type Situacao = "verde" | "amarelo" | "vermelho";
+export const ROTULO_SITUACAO: Record<Situacao, string> = { vermelho: "Crítica", amarelo: "Atenção", verde: "Normal" };
+
+/** Períodos do seletor (dias até a data dos dados). */
+export const PERIODOS = [7, 30, 90, 365] as const;
+export const PERIODO_PADRAO = 30;
+export function lerPeriodo(v: unknown): number {
+  const n = Number(String(v ?? "").trim());
+  return (PERIODOS as readonly number[]).includes(n) ? n : PERIODO_PADRAO;
+}
+
+/** Máquinas desenhadas por ilha (equipamentos principais); o resto fica agregado em "+N". */
+export const MAX_MAQUINAS = 12;
+
+// ----------------------------------------------------------------------------
+// Entrada (montada no servidor a partir das bases do SAP)
+// ----------------------------------------------------------------------------
+/** Uma quebra já consolidada (regra do site: notas de quebra + ordens YM11 sem nota, um evento por equipamento e dia). */
+export interface QuebraPlanta {
+  equipChave: string; data: Dia | null; horasReparo: number | null; local: string; localizacao: string;
+  ordem: string; nota: string; descricao: string; objeto: string;
+}
+
+export interface EntradaPlanta {
+  ordens: Ordem[];
+  notas: Nota[];
+  operacoes: Operacao[];
+  equipamentos: Equipamento[];
+  quebras: QuebraPlanta[];
+  /** data dos dados (o "hoje" dos indicadores) */
+  hoje: Dia;
+}
+
+const limpa = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();
+/** Nome da área: o texto do local de instalação (espaços juntados, maiúsculas); vazio = "Sem local". */
+export function nomeArea(local: string | null | undefined): string {
+  const t = limpa(local).toUpperCase();
+  return t || SEM_LOCAL;
+}
+/** Localizações que não são galpão (ficam em "Sem galpão", fora da planta 3D). */
+export const LOCALIZACOES_SEM_GALPAO = new Set(["0001"]);
+export function nomeGalpao(loc: string | null | undefined): string {
+  const t = limpa(loc).toUpperCase();
+  return !t || LOCALIZACOES_SEM_GALPAO.has(t) ? SEM_GALPAO : t;
+}
+
+/** Inativo pela regra da lista de Equipamentos (INAT/MREL, VAGO, DESATIVAD) ou já marcado no preparo. */
+export const equipInativo = (e: Pick<Equipamento, "denominacao" | "statusSistema"> & { inativo?: boolean }) =>
+  !!e.inativo || inativoLista(e);
+
+function maisFrequente(m: Map<string, number> | undefined): string {
+  if (!m) return "";
+  let melhor = "", n = -1;
+  for (const [k, v] of m) if (v > n || (v === n && k.localeCompare(melhor) < 0)) { melhor = k; n = v; }
+  return melhor;
+}
+function contar(m: Map<string, Map<string, number>>, k: string, v: string) {
+  if (!k || !v) return;
+  const x = m.get(k) ?? m.set(k, new Map()).get(k)!;
+  x.set(v, (x.get(v) ?? 0) + 1);
+}
+
+export interface Lugar { area: string; galpao: string }
+
+/**
+ * Área e galpão de cada equipamento do IH08:
+ * 1) o local de instalação (denominação) mais frequente nas ordens (IW38) e notas (IW28) do equipamento;
+ * 2) senão, o do equipamento superior (herdado, subindo a árvore; ciclo não trava);
+ * 3) senão, o de outro equipamento com o mesmo código de local de instalação do IH08;
+ * 4) senão, "Sem local". Galpão: a Localização do IH08; vazia, a mais frequente nas ordens/notas.
+ */
+export function lugaresDosEquipamentos(eqs: Equipamento[], ordens: Pick<Ordem, "equipamento" | "local" | "localizacao">[],
+  notas: Pick<Nota, "equipamento" | "local" | "localizacao">[]): Map<string, Lugar> {
+  const locais = new Map<string, Map<string, number>>(), galpoes = new Map<string, Map<string, number>>();
+  for (const x of [...ordens, ...notas]) {
+    contar(locais, x.equipamento, nomeArea(x.local) === SEM_LOCAL ? "" : nomeArea(x.local));
+    contar(galpoes, x.equipamento, nomeGalpao(x.localizacao) === SEM_GALPAO ? "" : nomeGalpao(x.localizacao));
+  }
+  const porCodigo = new Map(eqs.map((e) => [e.equipamento, e]));
+  const proprio = new Map<string, string>();
+  for (const e of eqs) {
+    const a = maisFrequente(locais.get(e.equipamento));
+    if (a) proprio.set(e.equipamento, a);
+  }
+  // código do local de instalação do IH08 → área aprendida dos equipamentos que já têm área
+  const doCodigo = new Map<string, Map<string, number>>();
+  for (const e of eqs) contar(doCodigo, limpa(e.local).toUpperCase(), proprio.get(e.equipamento) ?? "");
+  const herdado = (cod: string): string => {
+    const vistos = new Set<string>();
+    let atual = porCodigo.get(cod)?.superior ?? "";
+    while (atual && !vistos.has(atual)) {
+      vistos.add(atual);
+      const a = proprio.get(atual);
+      if (a) return a;
+      atual = porCodigo.get(atual)?.superior ?? "";
+    }
+    return "";
+  };
+  const out = new Map<string, Lugar>();
+  for (const e of eqs) {
+    const area = proprio.get(e.equipamento) || herdado(e.equipamento) || maisFrequente(doCodigo.get(limpa(e.local).toUpperCase())) || SEM_LOCAL;
+    const proprioG = nomeGalpao(e.localizacao);
+    const galpao = proprioG !== SEM_GALPAO ? proprioG : maisFrequente(galpoes.get(e.equipamento)) || SEM_GALPAO;
+    out.set(e.equipamento, { area, galpao });
+  }
+  return out;
+}
+
+/** Semáforo de uma área (ver LIMITES). */
+export function semaforo(x: { quebras7d: number; quebras: number; ordensAbertas: number; equipamentos: number }): Situacao {
+  const porEq = x.ordensAbertas / Math.max(x.equipamentos, 1);
+  if (x.quebras7d > 0 || porEq >= LIMITES.backlogAlto) return "vermelho";
+  if (x.quebras > 0 || porEq >= LIMITES.backlogMedio) return "amarelo";
+  return "verde";
+}
+
+/** MTBF (dias) e MTTR (h) pela mesma fórmula dos indicadores: dias × equipamentos que quebraram ÷ quebras; média do reparo. */
+export function mtbfMttr(q: Pick<QuebraPlanta, "equipChave" | "horasReparo">[], dias: number): { mtbf: number | null; mttr: number | null } {
+  const comEq = q.filter((x) => x.equipChave !== "");
+  const mtbf = comEq.length ? (dias * new Set(comEq.map((x) => x.equipChave)).size) / comEq.length : null;
+  const rep = q.map((x) => x.horasReparo).filter((x): x is number => x != null && x > 0);
+  return { mtbf, mttr: rep.length ? rep.reduce((a, b) => a + b, 0) / rep.length : null };
+}
+
+/** Ordem em aberto (backlog): Aberta/Liberada com data até a data dos dados — a regra do backlog do site. */
+export const ordemAberta = (o: Pick<Ordem, "situacao" | "data">, hoje: Dia) => PENDENTES.has(o.situacao) && o.data != null && o.data <= hoje;
+
+/** Forma da máquina desenhada (low-poly) pelo nome do equipamento. */
+export type Forma = "prensa" | "injetora" | "esteira" | "tanque" | "robo" | "caixa";
+export function formaDe(nome: string): Forma {
+  const n = limpa(nome).toUpperCase().normalize("NFD").replace(/\p{Mn}/gu, "");
+  if (/PRENSA|PRENS/.test(n)) return "prensa";
+  if (/INJET|EXTRUS|PELLET/.test(n)) return "injetora";
+  if (/ESTEIRA|TRANSPORT|CORREIA|LINHA/.test(n)) return "esteira";
+  if (/COMPRESS|CALDEIRA|TANQUE|TORRE|FORNO|SECADOR|SILO|BOMBA|CHILLER/.test(n)) return "tanque";
+  if (/ROBO|ROBOT|MANIPUL/.test(n)) return "robo";
+  return "caixa";
+}
+
+export interface Maquina { codigo: string; nome: string; abc: string; forma: Forma; alerta: boolean }
+
+export interface AreaResumo {
+  nome: string; galpao: string;
+  equipamentos: number; classeA: number; ordensAbertas: number; quebras: number; quebras7d: number;
+  mtbf: number | null; mttr: number | null; situacao: Situacao;
+  /** equipamentos principais (raízes da árvore na área), até MAX_MAQUINAS; `outras` = os que ficaram de fora */
+  maquinas: Maquina[]; outras: number;
+  /** custo real das ordens no período (null quando quem vê não pode ver valores) */
+  custo: number | null;
+}
+
+export interface Totais { equipamentos: number; classeA: number; ordensAbertas: number; quebras: number; mtbf: number | null; mttr: number | null }
+
+export interface ResumoPlanta {
+  areas: AreaResumo[];
+  galpoes: string[];
+  /** totais por galpão ("" = toda a fábrica) */
+  totais: Record<string, Totais>;
+  ini: Dia; fim: Dia; hoje: Dia; dias: number;
+}
+
+const entre = (d: Dia | null, ini: Dia, fim: Dia) => d != null && d >= ini && d <= fim;
+const ordemAbc = (a: string) => (a === "A" ? 0 : a === "B" ? 1 : a === "C" ? 2 : 3);
+
+/** Área de uma ordem/nota/quebra: o próprio local; sem ele, a área do equipamento; sem os dois, "Sem local". */
+function areaDe(local: string, equip: string, lugares: Map<string, Lugar>): string {
+  const a = nomeArea(local);
+  return a !== SEM_LOCAL ? a : lugares.get(equip)?.area ?? SEM_LOCAL;
+}
+
+export interface Indexado {
+  lugares: Map<string, Lugar>;
+  ativos: Equipamento[];
+  ordensPorArea: Map<string, Ordem[]>;
+  quebrasPorArea: Map<string, QuebraPlanta[]>;
+  galpaoDaArea: Map<string, string>;
+}
+
+/** Agrupa a entrada por área (uma vez por entrada: o resumo e o detalhe usam o mesmo índice). */
+export function indexar(e: EntradaPlanta): Indexado {
+  const lugares = lugaresDosEquipamentos(e.equipamentos, e.ordens, e.notas);
+  const ativos = e.equipamentos.filter((x) => !equipInativo(x));
+  const ordensPorArea = new Map<string, Ordem[]>();
+  for (const o of e.ordens) {
+    const a = areaDe(o.local, o.equipamento || o.equipChave, lugares);
+    (ordensPorArea.get(a) ?? ordensPorArea.set(a, []).get(a)!).push(o);
+  }
+  const quebrasPorArea = new Map<string, QuebraPlanta[]>();
+  for (const q of e.quebras) {
+    const a = areaDe(q.local, q.equipChave, lugares);
+    (quebrasPorArea.get(a) ?? quebrasPorArea.set(a, []).get(a)!).push(q);
+  }
+  // galpão da área: o mais frequente entre os equipamentos ativos, as ordens e as quebras dela
+  const votos = new Map<string, Map<string, number>>();
+  for (const x of ativos) { const l = lugares.get(x.equipamento)!; contar(votos, l.area, l.galpao === SEM_GALPAO ? "" : l.galpao); }
+  for (const [a, os] of ordensPorArea) for (const o of os) contar(votos, a, nomeGalpao(o.localizacao) === SEM_GALPAO ? "" : nomeGalpao(o.localizacao));
+  for (const [a, qs] of quebrasPorArea) for (const q of qs) contar(votos, a, nomeGalpao(q.localizacao) === SEM_GALPAO ? "" : nomeGalpao(q.localizacao));
+  const galpaoDaArea = new Map<string, string>();
+  for (const a of new Set([...votos.keys(), ...ordensPorArea.keys(), ...quebrasPorArea.keys(), ...ativos.map((x) => lugares.get(x.equipamento)!.area)]))
+    galpaoDaArea.set(a, maisFrequente(votos.get(a)) || SEM_GALPAO);
+  return { lugares, ativos, ordensPorArea, quebrasPorArea, galpaoDaArea };
+}
+
+/** Equipamentos ativos de uma área, A primeiro. */
+function ativosDaArea(ix: Indexado, area: string): Equipamento[] {
+  return ix.ativos.filter((x) => ix.lugares.get(x.equipamento)!.area === area)
+    .sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
+}
+
+/**
+ * Resumo da planta no período [hoje − dias + 1, hoje]: uma linha por área (com o semáforo e as máquinas) e os totais por galpão.
+ * Áreas sem equipamento ativo, ordem aberta nem quebra no período ficam de fora. `verValores` = false tira o custo.
+ */
+export function resumir(e: EntradaPlanta, dias: number, verValores: boolean, ix: Indexado = indexar(e)): ResumoPlanta {
+  const fim = e.hoje, ini = e.hoje - dias + 1, ini7 = e.hoje - LIMITES.diasAlerta + 1;
+  const areas: AreaResumo[] = [];
+  const nomes = new Set([...ix.galpaoDaArea.keys()]);
+  for (const nome of nomes) {
+    const eqs = ativosDaArea(ix, nome);
+    const os = ix.ordensPorArea.get(nome) ?? [];
+    const abertas = os.filter((o) => ordemAberta(o, e.hoje)).length;
+    const qs = (ix.quebrasPorArea.get(nome) ?? []).filter((q) => entre(q.data, ini, fim));
+    if (!eqs.length && !abertas && !qs.length) continue;
+    const q7 = qs.filter((q) => entre(q.data, ini7, fim));
+    const comQuebra7 = new Set(q7.map((q) => q.equipChave));
+    const quebrasPorEq = new Map<string, number>();
+    for (const q of qs) quebrasPorEq.set(q.equipChave, (quebrasPorEq.get(q.equipChave) ?? 0) + 1);
+    const naArea = new Set(eqs.map((x) => x.equipamento));
+    const raizes = eqs.filter((x) => !x.superior || !naArea.has(x.superior) || x.superior === x.equipamento)
+      .sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || (quebrasPorEq.get(b.equipamento) ?? 0) - (quebrasPorEq.get(a.equipamento) ?? 0)
+        || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
+    const desenhadas = raizes.slice(0, MAX_MAQUINAS);
+    const { mtbf, mttr } = mtbfMttr(qs, dias);
+    const base = { equipamentos: eqs.length, classeA: eqs.filter((x) => x.codigoAbc === "A").length, ordensAbertas: abertas,
+      quebras: qs.length, quebras7d: q7.length };
+    areas.push({
+      nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, ...base, mtbf, mttr, situacao: semaforo(base),
+      maquinas: desenhadas.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, forma: formaDe(x.denominacao),
+        alerta: comQuebra7.has(x.equipamento) })),
+      outras: raizes.length - desenhadas.length,
+      custo: verValores ? Math.round(os.filter((o) => o.situacao !== "Cancelada" && entre(o.data, ini, fim)).reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null,
+    });
+  }
+  areas.sort((a, b) => a.galpao.localeCompare(b.galpao, "pt-BR") || b.equipamentos - a.equipamentos || a.nome.localeCompare(b.nome, "pt-BR"));
+  const galpoes = [...new Set(areas.map((a) => a.galpao))].sort((a, b) => (a === SEM_GALPAO ? 1 : b === SEM_GALPAO ? -1 : a.localeCompare(b, "pt-BR")));
+  const totais: Record<string, Totais> = {};
+  for (const g of [TODA_FABRICA, ...galpoes]) {
+    const as = areas.filter((a) => g === TODA_FABRICA || a.galpao === g);
+    const nomesG = new Set(as.map((a) => a.nome));
+    const qs = [...nomesG].flatMap((n) => (ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim)));
+    totais[g] = { equipamentos: as.reduce((s, a) => s + a.equipamentos, 0), classeA: as.reduce((s, a) => s + a.classeA, 0),
+      ordensAbertas: as.reduce((s, a) => s + a.ordensAbertas, 0), quebras: qs.length, ...mtbfMttr(qs, dias) };
+  }
+  return { areas, galpoes, totais, ini, fim, hoje: e.hoje, dias };
+}
+
+// ----------------------------------------------------------------------------
+// Busca de ativo (mesma regra da lista de Equipamentos)
+// ----------------------------------------------------------------------------
+export interface Achado { codigo: string; nome: string; tag: string; area: string; galpao: string }
+
+/**
+ * Ativos (ativos, fora os inativos) que casam com a busca — código, denominação, TAG ou nº de inventário, cada termo no
+ * começo de uma palavra (`casaTermos`, a regra da aba Equipamentos). Até `max`, raízes da árvore primeiro.
+ */
+export function buscarAtivos(ix: Pick<Indexado, "ativos" | "lugares" | "galpaoDaArea">, busca: string, max = 10): Achado[] {
+  const termos = normalizarBusca(busca).split(/\s+/).filter(Boolean);
+  if (!termos.length) return [];
+  const out: (Achado & { filho: number })[] = [];
+  for (const e of ix.ativos) {
+    if (!casaTermos(normalizarBusca([e.equipamento, e.denominacao, e.campo, e.inventario].join(" ")), termos)) continue;
+    const area = ix.lugares.get(e.equipamento)?.area ?? SEM_LOCAL;
+    out.push({ codigo: e.equipamento, nome: e.denominacao, tag: e.campo, area, galpao: ix.galpaoDaArea.get(area) ?? SEM_GALPAO, filho: e.superior ? 1 : 0 });
+  }
+  return out.sort((a, b) => a.filho - b.filho || a.nome.localeCompare(b.nome, "pt-BR")).slice(0, max).map(({ filho: _f, ...a }) => a);
+}
+
+// ----------------------------------------------------------------------------
+// Detalhe da área (painel à direita)
+// ----------------------------------------------------------------------------
+export interface EquipDetalhe { codigo: string; nome: string; abc: string; tag: string }
+export interface BadActor { codigo: string; nome: string; quebras: number; custo: number | null }
+
+export interface DetalheArea {
+  nome: string; galpao: string; situacao: Situacao;
+  numeros: {
+    equipamentos: number; classeA: number; ordensAbertas: number; quebras: number; mtbf: number | null; mttr: number | null;
+    /** preventivas do mês (ordens com plano, regra do P1M) e Tx. Execução (finalizadas ÷ operações) */
+    preventivas: number; operacoes: number; finalizadas: number; taxaExecucao: number | null;
+    custo: number | null;
+  };
+  equipamentos: EquipDetalhe[];
+  badActors: BadActor[];
+}
+
+/** O detalhe de uma área (null se a área não existe). */
+export function detalhar(e: EntradaPlanta, area: string, dias: number, verValores: boolean, ix: Indexado = indexar(e)): DetalheArea | null {
+  const nome = nomeArea(area);
+  if (!ix.galpaoDaArea.has(nome)) return null;
+  const fim = e.hoje, ini = e.hoje - dias + 1, ini7 = e.hoje - LIMITES.diasAlerta + 1;
+  const eqs = ativosDaArea(ix, nome);
+  const os = ix.ordensPorArea.get(nome) ?? [];
+  const qs = (ix.quebrasPorArea.get(nome) ?? []).filter((q) => entre(q.data, ini, fim));
+  const abertas = os.filter((o) => ordemAberta(o, e.hoje)).length;
+  const [mIni, mFim] = mesDe(e.hoje);
+  const daArea = new Set(os.map((o) => o.ordem));
+  const p1m = resumoP1M(linhasP1M(os, e.operacoes.filter((op) => daArea.has(op.ordem)), mIni, mFim));
+  const doPeriodo = os.filter((o) => o.situacao !== "Cancelada" && entre(o.data, ini, fim));
+  const custoPorEq = new Map<string, number>();
+  for (const o of doPeriodo) custoPorEq.set(o.equipChave, (custoPorEq.get(o.equipChave) ?? 0) + (o.custoReal || 0));
+  const quebrasPorEq = new Map<string, number>();
+  for (const q of qs) quebrasPorEq.set(q.equipChave, (quebrasPorEq.get(q.equipChave) ?? 0) + 1);
+  const nomeEq = new Map<string, string>(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
+  for (const o of os) if (o.equipChave && !nomeEq.has(o.equipChave)) nomeEq.set(o.equipChave, o.objeto);
+  const candidatos = new Set([...quebrasPorEq.keys(), ...custoPorEq.keys()].filter(Boolean));
+  const badActors = [...candidatos].map((c) => ({ codigo: c, nome: nomeEq.get(c) || c, quebras: quebrasPorEq.get(c) ?? 0, custo: custoPorEq.get(c) ?? 0 }))
+    .filter((b) => b.quebras > 0 || b.custo > 0)
+    .sort((a, b) => b.quebras - a.quebras || b.custo - a.custo || a.codigo.localeCompare(b.codigo))
+    .slice(0, 5).map((b) => ({ ...b, custo: verValores ? Math.round(b.custo * 100) / 100 : null }));
+  const base = { equipamentos: eqs.length, classeA: eqs.filter((x) => x.codigoAbc === "A").length, ordensAbertas: abertas, quebras: qs.length,
+    quebras7d: qs.filter((q) => entre(q.data, ini7, fim)).length };
+  return {
+    nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, situacao: semaforo(base),
+    numeros: { equipamentos: base.equipamentos, classeA: base.classeA, ordensAbertas: abertas, quebras: qs.length, ...mtbfMttr(qs, dias),
+      preventivas: p1m.ordens, operacoes: p1m.operacoes, finalizadas: p1m.finalizadas, taxaExecucao: p1m.taxaExecucao,
+      custo: verValores ? Math.round(doPeriodo.reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null },
+    equipamentos: eqs.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, tag: x.campo })),
+    badActors,
+  };
+}

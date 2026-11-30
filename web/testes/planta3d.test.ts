@@ -1,0 +1,232 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { fabricaDemo, lugarDemo, pecasDemo } from "@/lib/planta3d/demo";
+import { aplicarSalvos, layoutFinal, montarLayout, PREDIOS_CONFIG, PREFIXO_GALPAO, tamanhoIlha, validarPosicao, validarPredio, type Predio } from "@/lib/planta3d/layout";
+import { TOKENS } from "@/lib/planta3d/paleta";
+import {
+  buscarAtivos, detalhar, formaDe, indexar, lerPeriodo, LIMITES, lugaresDosEquipamentos, mtbfMttr, nomeArea, nomeGalpao, ordemAberta, resumir,
+  SEM_GALPAO, SEM_LOCAL, semaforo, type EntradaPlanta, type QuebraPlanta,
+} from "@/lib/planta3d/regras";
+import type { Equipamento, Nota, Operacao, Ordem } from "@/lib/wcm/preparo";
+
+// dados FICTÍCIOS (nada da empresa)
+const HOJE = 20_000;
+const eq = (codigo: string, x: Partial<Equipamento> = {}): Equipamento => ({ equipamento: codigo, denominacao: `Máquina ${codigo}`, localizacao: "GALX",
+  codigoAbc: "B", local: "", desativado: false, campo: "", centroCusto: "", centroTrabalho: "", statusSistema: "LIDI", statusUsuario: "",
+  inventario: "", superior: "", inativo: false, ...x });
+const ordem = (n: string, x: Partial<Ordem> = {}): Ordem => ({ ordem: n, tipo: "YM12", prioridade: "3", texto: "", equipamento: "", objeto: "", local: "",
+  centroTrabalho: "", centroCusto: "", localizacao: "", centro: "", plano: "", statusSistema: "ABER", statusUsuario: "", inicio: HOJE - 2, fim: HOJE,
+  entrada: HOJE - 3, criadoPor: "", custoReal: 0, custoPlanejado: 0, comPlano: false, natureza: "Backlog", situacao: "Aberta", data: HOJE - 2,
+  atrasada: false, diasEmAberto: 2, duracao: 2, equipChave: x.equipamento ?? "", setor: "", busca: "", campo: "", ...x });
+const nota = (n: string, x: Partial<Nota> = {}): Nota => ({ nota: n, ordem: "", tipoNota: "Y1", descricao: "", equipamento: "", objeto: "", local: "",
+  centroTrabalho: "", localizacao: "", notificador: "", criadoPor: "", codigoAbc: "", plano: "", inicioAvaria: null, fimAvaria: null, dataNota: HOJE - 1,
+  comParada: false, horasParado: 0, comOrdem: false, data: HOJE - 1, dias: 1, equipChave: x.equipamento ?? "", setor: "", tipoOrdem: "", quebra: true, ...x });
+const op = (o: string, n: string, status: string): Operacao => ({ ordem: o, operacao: n, tipo: "YM13", centroTrabalho: "", equipamento: "", objeto: "", local: "",
+  textoOperacao: "", unidade: "H", statusSistema: status, horas: 1, pessoas: 1, inicio: HOJE, fimReal: null, concluida: false, cancelada: false, setor: "" });
+const quebra = (equip: string, data: number, x: Partial<QuebraPlanta> = {}): QuebraPlanta => ({ equipChave: equip, data, horasReparo: 2, local: "", localizacao: "",
+  ordem: "", nota: "", descricao: "", objeto: "", ...x });
+
+function entrada(): EntradaPlanta {
+  return {
+    hoje: HOJE,
+    equipamentos: [
+      eq("100", { codigoAbc: "A", localizacao: "GAL1", local: "F-PRE-01", denominacao: "Prensa hidráulica 01" }),
+      eq("101", { superior: "100", localizacao: "GAL1", denominacao: "Motor da prensa" }), // herda a área do superior
+      eq("102", { localizacao: "GAL1", local: "F-PRE-01", denominacao: "Prensa hidráulica 02" }), // aprende pela mesma posição do IH08
+      eq("103", { localizacao: "GAL1", statusSistema: "INAT", denominacao: "Prensa reserva" }), // inativo: fora
+      eq("200", { codigoAbc: "C", localizacao: "GAL2", denominacao: "Compressor 01" }),
+      eq("300", { localizacao: "0001", denominacao: "Bomba avulsa" }),
+    ],
+    ordens: [
+      ordem("1", { equipamento: "100", local: "Prensas", localizacao: "GAL1", custoReal: 500 }),
+      ordem("2", { equipamento: "100", local: "PRENSAS", localizacao: "GAL1", situacao: "Concluída", custoReal: 300, plano: "77", comPlano: true, inicio: HOJE }),
+      ordem("3", { equipamento: "200", local: "Utilidades", localizacao: "GAL2" }),
+      ordem("4", { equipamento: "", local: "", localizacao: "" }),
+    ],
+    notas: [nota("9", { equipamento: "200", local: "UTILIDADES", localizacao: "GAL2" })],
+    operacoes: [op("2", "0010", "CONF"), op("2", "0020", "LIB")],
+    quebras: [quebra("100", HOJE - 2, { local: "PRENSAS" }), quebra("200", HOJE - 20, { local: "UTILIDADES", horasReparo: 4 })],
+  };
+}
+
+describe("áreas e galpões", () => {
+  it("nome da área e do galpão (vazio e 0001 = sem galpão)", () => {
+    expect(nomeArea("  Prensas   hidr ")).toBe("PRENSAS HIDR");
+    expect(nomeArea("")).toBe(SEM_LOCAL);
+    expect(nomeGalpao("gal1")).toBe("GAL1");
+    expect(nomeGalpao("0001")).toBe(SEM_GALPAO);
+    expect(nomeGalpao(" ")).toBe(SEM_GALPAO);
+  });
+  it("área do equipamento: ordens/notas, superior, mesma posição do IH08; ciclo não trava", () => {
+    const e = entrada();
+    const l = lugaresDosEquipamentos(e.equipamentos, e.ordens, e.notas);
+    expect(l.get("100")).toEqual({ area: "PRENSAS", galpao: "GAL1" });
+    expect(l.get("101")?.area).toBe("PRENSAS");
+    expect(l.get("102")?.area).toBe("PRENSAS");
+    expect(l.get("200")?.area).toBe("UTILIDADES");
+    expect(l.get("300")).toEqual({ area: SEM_LOCAL, galpao: SEM_GALPAO });
+    const ciclo = lugaresDosEquipamentos([eq("A", { superior: "B" }), eq("B", { superior: "A" })], [], []);
+    expect(ciclo.get("A")?.area).toBe(SEM_LOCAL);
+  });
+});
+
+describe("semáforo", () => {
+  it("vermelho: quebra nos últimos 7 dias ou backlog alto; amarelo: quebra no período ou backlog médio", () => {
+    expect(semaforo({ quebras7d: 1, quebras: 1, ordensAbertas: 0, equipamentos: 5 })).toBe("vermelho");
+    expect(semaforo({ quebras7d: 0, quebras: 0, ordensAbertas: LIMITES.backlogAlto * 2, equipamentos: 2 })).toBe("vermelho");
+    expect(semaforo({ quebras7d: 0, quebras: 1, ordensAbertas: 0, equipamentos: 5 })).toBe("amarelo");
+    expect(semaforo({ quebras7d: 0, quebras: 0, ordensAbertas: 6, equipamentos: 2 })).toBe("amarelo"); // 3 por equipamento
+    expect(semaforo({ quebras7d: 0, quebras: 0, ordensAbertas: 5, equipamentos: 2 })).toBe("verde");
+    expect(semaforo({ quebras7d: 0, quebras: 0, ordensAbertas: 2, equipamentos: 0 })).toBe("verde"); // área sem equipamento conta 1
+  });
+  it("MTBF e MTTR pela fórmula dos indicadores", () => {
+    expect(mtbfMttr([quebra("A", 1), quebra("A", 5), quebra("B", 9, { horasReparo: null })], 30)).toEqual({ mtbf: (30 * 2) / 3, mttr: 2 });
+    expect(mtbfMttr([], 30)).toEqual({ mtbf: null, mttr: null });
+  });
+  it("ordem aberta = Aberta/Liberada com data até hoje", () => {
+    expect(ordemAberta(ordem("1"), HOJE)).toBe(true);
+    expect(ordemAberta(ordem("1", { data: HOJE + 3 }), HOJE)).toBe(false);
+    expect(ordemAberta(ordem("1", { situacao: "Concluída" }), HOJE)).toBe(false);
+  });
+  it("período: só os do seletor, padrão 30", () => {
+    expect(lerPeriodo("90")).toBe(90);
+    expect(lerPeriodo("31")).toBe(30);
+    expect(lerPeriodo(undefined)).toBe(30);
+  });
+});
+
+describe("resumo da planta", () => {
+  const e = entrada();
+  const r = resumir(e, 30, true);
+  const prensas = r.areas.find((a) => a.nome === "PRENSAS")!;
+  it("conta só ativos, ordens abertas e quebras do período, com semáforo e máquinas raiz", () => {
+    expect(prensas.galpao).toBe("GAL1");
+    expect(prensas.equipamentos).toBe(3); // 100, 101, 102 (103 inativo fora)
+    expect(prensas.classeA).toBe(1);
+    expect(prensas.ordensAbertas).toBe(1);
+    expect(prensas.quebras7d).toBe(1);
+    expect(prensas.situacao).toBe("vermelho");
+    expect(prensas.maquinas.map((m) => m.codigo)).toEqual(["100", "102"]); // 101 é componente (filho)
+    expect(prensas.maquinas[0]).toMatchObject({ forma: "prensa", alerta: true });
+    expect(prensas.custo).toBe(800);
+    const util = r.areas.find((a) => a.nome === "UTILIDADES")!;
+    expect(util.situacao).toBe("amarelo");
+  });
+  it("ordem sem local nem equipamento vai para Sem local; totais por galpão e da fábrica", () => {
+    expect(r.areas.some((a) => a.nome === SEM_LOCAL)).toBe(true);
+    expect(r.totais[""].quebras).toBe(2);
+    expect(r.totais.GAL1.quebras).toBe(1);
+    expect(r.totais.GAL1.mtbf).toBe(30);
+    expect(r.galpoes.at(-1)).toBe(SEM_GALPAO);
+  });
+  it("sem permissão de valores, sem custo", () => {
+    expect(resumir(e, 30, false).areas.every((a) => a.custo === null)).toBe(true);
+  });
+  it("forma da máquina pelo nome", () => {
+    expect(formaDe("Injetora 03")).toBe("injetora");
+    expect(formaDe("Esteira de montagem")).toBe("esteira");
+    expect(formaDe("Caldeira")).toBe("tanque");
+    expect(formaDe("Robô de cola")).toBe("robo");
+    expect(formaDe("Painel")).toBe("caixa");
+  });
+});
+
+describe("detalhe e busca", () => {
+  const e = entrada();
+  it("detalhe da área: números, preventivas do mês (Tx. Execução do P1M), equipamentos e bad actors", () => {
+    const d = detalhar(e, "prensas", 30, true)!;
+    expect(d.nome).toBe("PRENSAS");
+    expect(d.numeros.preventivas).toBe(1);
+    expect(d.numeros.operacoes).toBe(2);
+    expect(d.numeros.finalizadas).toBe(1);
+    expect(d.numeros.taxaExecucao).toBe(0.5);
+    expect(d.equipamentos[0]).toMatchObject({ codigo: "100", abc: "A" });
+    expect(d.badActors[0]).toMatchObject({ codigo: "100", quebras: 1, custo: 800 });
+    expect(detalhar(e, "prensas", 30, false)!.numeros.custo).toBeNull();
+    expect(detalhar(e, "nao existe", 30, true)).toBeNull();
+  });
+  it("busca de ativo pela regra da lista de Equipamentos (começo das palavras), sem inativos", () => {
+    const ix = indexar(e);
+    expect(buscarAtivos(ix, "prensa hid").map((a) => a.codigo)).toEqual(["100", "102"]);
+    expect(buscarAtivos(ix, "ensa")).toEqual([]);
+    expect(buscarAtivos(ix, "reserva")).toEqual([]);
+    expect(buscarAtivos(ix, "compressor")[0]).toMatchObject({ area: "UTILIDADES", galpao: "GAL2" });
+  });
+});
+
+describe("layout: prédios e ilhas", () => {
+  const areas = [
+    { nome: "A1", galpao: "GAL1", equipamentos: 9, maquinas: Array(9).fill(null) },
+    { nome: "A2", galpao: "GAL1", equipamentos: 2, maquinas: Array(2).fill(null) },
+    { nome: "B1", galpao: "NOVO", equipamentos: 4, maquinas: Array(4).fill(null) },
+    { nome: "S", galpao: SEM_GALPAO, equipamentos: 1, maquinas: [null] },
+  ];
+  const cfg: Predio[] = [{ galpao: "GAL1", nome: "Bloco", x: 0, z: 0, largura: 40, profundidade: 30, rotacao: 0 }];
+  it("ilhas dentro do prédio configurado; galpão sem configuração ganha prédio automático; sem galpão fica fora", () => {
+    const l = montarLayout(areas, cfg);
+    const a1 = l.ilhas.find((i) => i.area === "A1")!;
+    expect(a1.galpao).toBe("GAL1");
+    expect(Math.abs(a1.x) + a1.largura / 2).toBeLessThanOrEqual(20);
+    expect(Math.abs(a1.z) + a1.profundidade / 2).toBeLessThanOrEqual(15);
+    expect(l.ilhas.some((i) => i.area === "S")).toBe(false);
+    const novo = l.predios.find((p) => p.galpao === "NOVO")!;
+    expect(novo.x - novo.largura / 2).toBeGreaterThan(20); // à direita do configurado
+    expect(l.predios).toHaveLength(2);
+  });
+  it("prédio girado leva as ilhas junto", () => {
+    const g = montarLayout(areas.slice(0, 1), [{ ...cfg[0], rotacao: 90 }]).ilhas[0];
+    expect(g.rotacao).toBe(90);
+    const reto = montarLayout(areas.slice(0, 1), cfg).ilhas[0];
+    expect([g.x + 0, g.z + 0]).toEqual([-reto.z + 0, reto.x + 0]);
+  });
+  it("tamanho da ilha cresce com as máquinas", () => {
+    expect(tamanhoIlha(1).largura).toBeLessThan(tamanhoIlha(12).largura);
+  });
+  it("configuração padrão: prédios da estimativa inicial, incluindo os de apoio", () => {
+    expect(PREDIOS_CONFIG.map((p) => p.galpao)).toEqual(expect.arrayContaining(["GAL1", "GAL2", "GAL3", "UTIL", "ADMIN", "F26"]));
+    expect(PREDIOS_CONFIG.filter((p) => p.apoio).length).toBeGreaterThan(0);
+  });
+  it("validação: encaixa na grade, gira em 90°, recusa fora dos limites", () => {
+    expect(validarPosicao({ area: " a1 ", galpao: "gal1", x: "10,4", z: 3.6, largura: 8.2, profundidade: 6, rotacao: 95 }))
+      .toEqual({ area: "A1", galpao: "GAL1", x: 10, z: 4, largura: 8, profundidade: 6, rotacao: 90 });
+    expect(validarPosicao({ area: "A", x: 9999, z: 0, largura: 8, profundidade: 6 })).toBeNull();
+    expect(validarPosicao({ area: "A", x: 0, z: 0, largura: 1, profundidade: 6 })).toBeNull();
+    expect(validarPosicao({ area: "", x: 0, z: 0, largura: 8, profundidade: 6 })).toBeNull();
+    expect(validarPosicao("x")).toBeNull();
+    expect(validarPredio({ galpao: "gal9", nome: "", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: -90 }))
+      .toEqual({ galpao: "GAL9", nome: "GAL9", x: 1, z: 1, largura: 50, profundidade: 40, rotacao: 270 });
+    expect(validarPredio({ galpao: "G", x: 0, z: 0, largura: 2, profundidade: 40 })).toBeNull();
+  });
+  it("salvos por cima: ilha e prédio do cadastro; salvo de área que sumiu é ignorado", () => {
+    const salvos = { A2: { galpao: "GAL1", x: 5, z: 5, largura: 6, profundidade: 6, rotacao: 0 }, SUMIU: { x: 1, z: 1, largura: 6, profundidade: 6 },
+      [`${PREFIXO_GALPAO}NOVO`]: { nome: "Galpão novo", x: 200, z: 0, largura: 40, profundidade: 40, rotacao: 0 } };
+    const l = layoutFinal(areas, salvos, cfg);
+    expect(l.ilhas.find((i) => i.area === "A2")).toMatchObject({ x: 5, z: 5 });
+    expect(l.ilhas.some((i) => i.area === "SUMIU")).toBe(false);
+    expect(l.predios.find((p) => p.galpao === "NOVO")).toMatchObject({ nome: "Galpão novo", x: 200 });
+    const b1 = l.ilhas.find((i) => i.area === "B1")!;
+    expect(b1.x).toBeGreaterThan(180);
+    expect(aplicarSalvos({ predios: [], ilhas: [] }, null)).toEqual({ predios: [], ilhas: [] });
+  });
+});
+
+describe("demonstração e paleta", () => {
+  it("fábrica fictícia: 2 galpões, áreas pela família do equipamento; componente segue a máquina", () => {
+    expect(lugarDemo("Prensa hidráulica 01")).toEqual({ area: "PRENSAS", galpao: "GAL1" });
+    expect(lugarDemo("Motor elétrico - Forno de vulcanização 02")).toEqual({ area: "VULCANIZAÇÃO", galpao: "GAL2" });
+    const e = fabricaDemo({ ...entrada(), equipamentos: [eq("9", { denominacao: "Injetora 01" }), eq("10", { superior: "9", denominacao: "Sensor" })],
+      ordens: [ordem("1", { equipamento: "10" })] });
+    expect(e.equipamentos.map((x) => x.local)).toEqual(["INJEÇÃO", "INJEÇÃO"]);
+    expect(e.ordens[0]).toMatchObject({ local: "INJEÇÃO", localizacao: "GAL1" });
+    expect(pecasDemo(["10000100"], ["M1", "M2", "M3"]).get("10000100")!.length).toBeGreaterThan(0);
+  });
+  it("toda cor da cena vem de um token que existe em globals.css (nada de cor solta)", () => {
+    const css = readFileSync(join(__dirname, "..", "app", "globals.css"), "utf8");
+    for (const t of Object.values(TOKENS)) expect(css, t).toMatch(new RegExp(`${t}\\s*:`));
+    const cena = readFileSync(join(__dirname, "..", "app", "(app)", "planta_3d", "Cena3d.tsx"), "utf8");
+    expect(cena).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+});

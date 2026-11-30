@@ -1,0 +1,263 @@
+"use client";
+
+import clsx from "clsx";
+import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Minus, Plus, RotateCw, Search, X, Zap } from "lucide-react";
+import dynamic from "next/dynamic";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+
+import { inteiro, numero } from "@/lib/formato";
+import type { Posicao, Predio } from "@/lib/planta3d/layout";
+import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
+import { type Achado, type AreaResumo, LIMITES, PERIODOS, ROTULO_SITUACAO, SEM_GALPAO, type Situacao, type Totais } from "@/lib/planta3d/regras";
+
+import type { Comando } from "./Cena3d";
+import { useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
+import { Painel, useDetalhe } from "./Painel";
+import { Planta2d } from "./Planta2d";
+
+const Cena3d = dynamic(() => import("./Cena3d").then((m) => m.Cena3d), {
+  ssr: false,
+  loading: () => <Aviso>Carregando a planta 3D…</Aviso>,
+});
+
+export interface PlantaProps {
+  areas: AreaResumo[]; galpoes: string[]; totais: Record<string, Totais>; predios: Predio[]; ilhas: Posicao[];
+  dias: number; periodo: string; atualizado: string | null; verValores: boolean; situacoes: Record<Situacao, number>;
+}
+
+const CAMPO = "h-11 rounded-xl border border-borda bg-superficie px-3 text-[14px] text-texto lg:h-10";
+const BOTAO_ICONE = "inline-flex size-11 items-center justify-center rounded-xl border border-borda bg-superficie text-texto-2 shadow-[var(--sombra-1)] transition hover:bg-superficie-2 hover:text-texto enabled:active:scale-[.98] lg:size-10";
+
+/** A tela da Planta 3D: barra do topo, cartões, planta (3D ou 2D), painel da área e rodapé. */
+export function Planta(props: PlantaProps) {
+  const { areas, galpoes, totais, dias } = props;
+  const [galpao, setGalpao] = useState("");
+  const [sel, setSel] = useState<string | null>(null);
+  const [foco, setFoco] = useState<string | null>(null);
+  const [comando, setComando] = useState<Comando>({ n: 0, tipo: "geral" });
+  const [preferir2d, setPreferir2d] = useState(false);
+  const [perdido, setPerdido] = useState(false);
+  const webgl = useWebGL(), reduzir = useMovimentoReduzido(), larga = useTelaLarga();
+  const pode3d = webgl === true && !reduzir && larga && !perdido;
+  const modo: "3d" | "2d" | "?" = webgl === null ? "?" : pode3d && !preferir2d ? "3d" : "2d";
+  const router = useRouter(), caminho = usePathname();
+  const [mudando, iniciar] = useTransition();
+
+  const porNome = useMemo(() => new Map(areas.map((a) => [a.nome, a])), [areas]);
+  const visiveis = useMemo(() => areas.filter((a) => !galpao || a.galpao === galpao), [areas, galpao]);
+  const ilhas = useMemo(() => props.ilhas.filter((i) => !galpao || i.galpao === galpao), [props.ilhas, galpao]);
+  const semGalpao = visiveis.filter((a) => a.galpao === SEM_GALPAO);
+  const t = totais[galpao] ?? totais[""];
+  const detalhe = useDetalhe(sel, dias);
+  const quem = useRef<HTMLElement | null>(null);
+
+  function selecionar(area: string | null) {
+    if (area && !sel) quem.current = document.activeElement as HTMLElement | null;
+    setSel(area);
+    if (!area) {
+      setFoco(null);
+      // o foco volta para quem abriu o painel
+      requestAnimationFrame(() => quem.current?.focus?.());
+    }
+  }
+  useEffect(() => {
+    if (!sel) return;
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") selecionar(null); };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel]);
+
+  const mandar = (tipo: Comando["tipo"]) => setComando((c) => ({ n: c.n + 1, tipo }));
+  const trocarPeriodo = (p: string) => iniciar(() => router.push(`${caminho}?p=${p}`, { scroll: false }));
+
+  const cartoes = (
+    <div className={clsx("grid grid-cols-2 gap-2", modo === "3d" ? "w-[620px] max-w-[calc(100vw-420px)] grid-cols-4" : "sm:grid-cols-4")}>
+      <Cartao icone={Zap} rotulo="Classe A ativos" valor={inteiro(t?.classeA)} detalhe={`${inteiro(t?.equipamentos)} equipamentos`} />
+      <Cartao icone={ClipboardList} rotulo="Ordens abertas" valor={inteiro(t?.ordensAbertas)} detalhe="backlog de hoje" />
+      <Cartao icone={AlertTriangle} rotulo={`Quebras (${dias} d)`} valor={inteiro(t?.quebras)} detalhe={props.periodo} />
+      <Cartao icone={Gauge} rotulo="MTBF · MTTR" valor={`${t?.mtbf != null ? numero(t.mtbf) : "—"} d`} detalhe={`MTTR ${t?.mttr != null ? numero(t.mttr) : "—"} h`} />
+    </div>
+  );
+
+  const painel = sel ? (
+    <Painel area={porNome.get(sel) ?? null} nome={sel} estado={detalhe} verValores={props.verValores} dias={dias}
+      flutuante={modo === "3d"} aoFechar={() => selecionar(null)} />
+  ) : null;
+
+  return (
+    <div className="space-y-3" data-carregando={mudando || undefined}>
+      {/* barra do topo: busca, galpão, período e data dos dados */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Busca aoEscolher={(a) => { setGalpao(""); setFoco(a.codigo); selecionar(a.area); }} />
+        <label className="sr-only" htmlFor="planta-galpao">Galpão</label>
+        <select id="planta-galpao" className={CAMPO} value={galpao} onChange={(e) => { setGalpao(e.target.value); setSel(null); }}>
+          <option value="">Toda a fábrica</option>
+          {galpoes.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="planta-periodo">Período</label>
+        <select id="planta-periodo" className={CAMPO} value={String(dias)} onChange={(e) => trocarPeriodo(e.target.value)}>
+          {PERIODOS.map((p) => <option key={p} value={p}>Últimos {p} dias</option>)}
+        </select>
+        <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-superficie-2 px-3 text-[12.5px] text-texto-2">
+          <span className="size-2 rounded-full" style={{ background: "var(--st-bom)" }} aria-hidden />
+          {props.atualizado ? `Dados de ${props.atualizado}` : "Sem data dos dados"}
+        </span>
+        {mudando && <span role="status" className="text-[12.5px] text-texto-3">Atualizando…</span>}
+        {pode3d && (
+          <button type="button" className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2"
+            onClick={() => setPreferir2d((v) => !v)} aria-pressed={preferir2d}>
+            {preferir2d ? <Boxes className="size-4" aria-hidden /> : <LayoutGrid className="size-4" aria-hidden />}
+            {preferir2d ? "Ver em 3D" : "Ver em 2D"}
+          </button>
+        )}
+      </div>
+
+      <Legenda situacoes={props.situacoes} />
+
+      {modo === "?" && <div className="h-[min(76vh,820px)] min-h-[520px] animate-pulse rounded-cartao border border-borda bg-superficie-2" aria-busy />}
+
+      {modo === "3d" && (
+        <>
+          <div className="relative h-[min(76vh,820px)] min-h-[560px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
+            <Cena3d predios={props.predios} ilhas={ilhas} galpao={galpao} areas={porNome} selecionada={sel} foco={foco}
+              painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPerderContexto={() => setPerdido(true)} />
+            <div className="pointer-events-none absolute left-3 top-3 z-30 [&>*]:pointer-events-auto">{cartoes}</div>
+            <div className={clsx("absolute top-3 z-30 flex flex-col gap-2", sel ? "right-[372px]" : "right-3")} role="group" aria-label="Controles da planta">
+              <button type="button" className={BOTAO_ICONE} aria-label="Aproximar" onClick={() => mandar("mais")}><Plus className="size-4" /></button>
+              <button type="button" className={BOTAO_ICONE} aria-label="Afastar" onClick={() => mandar("menos")}><Minus className="size-4" /></button>
+              <button type="button" className={BOTAO_ICONE} aria-label="Girar 45 graus" onClick={() => mandar("girar")}><RotateCw className="size-4" /></button>
+              <button type="button" className={BOTAO_ICONE} aria-label="Vista geral" onClick={() => mandar("geral")}><Compass className="size-4" /></button>
+            </div>
+            {painel && <div className="absolute bottom-3 right-3 top-3 z-30 w-[356px]">{painel}</div>}
+            {!sel && (
+              <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-lg bg-superficie px-3 py-1.5 text-[12.5px] text-texto-3 shadow-[var(--sombra-1)]">
+                Clique numa área · arraste para mover · botão direito gira · roda do mouse aproxima
+              </p>
+            )}
+          </div>
+          {/* teclado e leitor de tela: as mesmas áreas como botões */}
+          <ListaAreas areas={visiveis} aoEscolher={selecionar} semGalpao={semGalpao} />
+        </>
+      )}
+
+      {modo === "2d" && (
+        <>
+          {cartoes}
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <Planta2d areas={visiveis} galpoes={galpao ? [galpao] : galpoes} selecionada={sel} aoSelecionar={selecionar} />
+            {painel && <div className="min-w-0">{painel}</div>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Aviso({ children }: { children: React.ReactNode }) {
+  return <div role="status" className="absolute inset-0 grid place-items-center text-[14px] text-texto-3">{children}</div>;
+}
+
+function Cartao({ icone: I, rotulo, valor, detalhe }: { icone: typeof Zap; rotulo: string; valor: string; detalhe: string }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-borda bg-superficie px-3 py-2.5 shadow-[var(--sombra-1)]">
+      <div className="flex items-center gap-1.5 text-[12px] font-medium text-texto-3">
+        <I className="size-3.5 shrink-0" style={{ color: "var(--tinta)" }} aria-hidden />
+        <span className="truncate">{rotulo}</span>
+      </div>
+      <div className="num mt-0.5 font-display text-[20px] font-semibold leading-tight tracking-[-0.02em] text-texto">{valor}</div>
+      <div className="truncate text-[11.5px] text-texto-3">{detalhe}</div>
+    </div>
+  );
+}
+
+function Legenda({ situacoes }: { situacoes: Record<Situacao, number> }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-texto-2">
+      {(["vermelho", "amarelo", "verde"] as Situacao[]).map((s) => (
+        <span key={s} className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded-[4px] border-2" style={{ background: CSS_SITUACAO[s].fundo, borderColor: CSS_SITUACAO[s].forte }} aria-hidden />
+          <b className="font-semibold">{ROTULO_SITUACAO[s]}</b> {inteiro(situacoes[s])}
+        </span>
+      ))}
+      <span className="text-texto-3">
+        Crítica: quebra nos últimos {LIMITES.diasAlerta} dias ou ≥ {numero(LIMITES.backlogAlto)} ordens abertas por equipamento · Atenção: quebra no período ou ≥ {numero(LIMITES.backlogMedio)}
+      </span>
+    </div>
+  );
+}
+
+function ListaAreas({ areas, aoEscolher, semGalpao }: { areas: AreaResumo[]; aoEscolher: (a: string) => void; semGalpao: AreaResumo[] }) {
+  return (
+    <>
+      <ul className="sr-only" aria-label="Áreas da planta">
+        {areas.map((a) => (
+          <li key={a.nome}><button type="button" onClick={() => aoEscolher(a.nome)}>{a.nome} — {a.galpao} — {ROTULO_SITUACAO[a.situacao]}</button></li>
+        ))}
+      </ul>
+      {semGalpao.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="text-texto-3">Sem galpão (fora da planta):</span>
+          {semGalpao.map((a) => (
+            <button key={a.nome} type="button" onClick={() => aoEscolher(a.nome)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 transition hover:bg-superficie-2"
+              style={{ borderColor: CSS_SITUACAO[a.situacao].forte }}>
+              {a.nome} <span className="text-texto-3">· {ROTULO_SITUACAO[a.situacao]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Busca de ativo (código, nome, TAG): espera 350 ms ou Enter na hora; Esc limpa. Escolher leva à área do ativo. */
+function Busca({ aoEscolher }: { aoEscolher: (a: Achado) => void }) {
+  const [q, setQ] = useState("");
+  const [achados, setAchados] = useState<Achado[] | null>(null);
+  const [aberto, setAberto] = useState(false);
+  const pedido = useRef(0);
+  async function buscar(texto: string) {
+    const n = ++pedido.current;
+    if (texto.trim().length < 2) { setAchados(null); return; }
+    try {
+      const r = await fetch(`/api/planta_3d?busca=${encodeURIComponent(texto.trim())}`);
+      const j = r.ok ? await r.json() : { achados: [] };
+      if (n === pedido.current) { setAchados(j.achados ?? []); setAberto(true); }
+    } catch {
+      if (n === pedido.current) setAchados([]);
+    }
+  }
+  useEffect(() => {
+    const t = setTimeout(() => buscar(q), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  return (
+    <div className="relative min-w-0 flex-1 basis-full sm:basis-[300px] sm:flex-none lg:w-[340px]">
+      <form role="search" onSubmit={(e) => { e.preventDefault(); buscar(q); }}>
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-texto-3" aria-hidden />
+        <label className="sr-only" htmlFor="planta-busca">Buscar ativo</label>
+        <input id="planta-busca" type="search" value={q} placeholder="Buscar ativo: nome, TAG ou código" autoComplete="off"
+          className={clsx(CAMPO, "w-full pl-9")} role="combobox" aria-autocomplete="list" aria-expanded={aberto && !!achados} aria-controls="planta-achados"
+          onChange={(e) => setQ(e.target.value)} onFocus={() => achados && setAberto(true)}
+          onKeyDown={(e) => { if (e.key === "Escape") { if (q) { setQ(""); setAchados(null); } setAberto(false); } }} />
+      </form>
+      {aberto && achados && (
+        <ul id="planta-achados" className="menu-entra absolute left-0 right-0 top-full z-40 mt-1 max-h-80 overflow-auto rounded-xl border border-borda bg-superficie p-1 shadow-[var(--sombra-2)]">
+          {!achados.length && <li className="px-3 py-2 text-[13px] text-texto-3">Nenhum ativo encontrado.</li>}
+          {achados.map((a) => (
+            <li key={a.codigo}>
+              <button type="button" className="flex min-h-11 w-full flex-col items-start rounded-lg px-3 py-1.5 text-left hover:bg-superficie-2"
+                onClick={() => { setAberto(false); aoEscolher(a); }}>
+                <span className="text-[13.5px] text-texto">{a.nome}</span>
+                <span className="text-[12px] text-texto-3"><span className="num">{a.codigo}</span>{a.tag ? ` · ${a.tag}` : ""} · {a.area} · {a.galpao}</span>
+              </button>
+            </li>
+          ))}
+          <li><button type="button" aria-label="Fechar a lista" className="flex min-h-9 w-full items-center justify-center gap-1 text-[12px] text-texto-3" onClick={() => setAberto(false)}><X className="size-3.5" />Fechar</button></li>
+        </ul>
+      )}
+    </div>
+  );
+}
