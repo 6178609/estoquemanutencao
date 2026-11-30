@@ -1246,7 +1246,6 @@ export const GUIAS: Guia[] = [
     links: [
       { rotulo: "Notas", rota: "/notas" },
       { rotulo: "Ordens", rota: "/ordens" },
-      { rotulo: "Execução das atividades", rota: "/execucao" },
     ],
   },
   {
@@ -1278,7 +1277,7 @@ export const GUIAS: Guia[] = [
       "Aponte só o tempo de trabalho na ordem; espera e deslocamento seguem o padrão do setor.",
       "Revise os apontamentos com o líder na reunião semanal.",
     ],
-    links: [{ rotulo: "Mão de obra e backlog", rota: "/mao_de_obra" }],
+    links: [{ rotulo: "Controle de HH", rota: "/agenda_hh" }],
   },
   {
     id: "planos_manutencao",
@@ -1356,7 +1355,6 @@ export const GUIAS: Guia[] = [
     ],
     links: [
       { rotulo: "Quebras, MTBF e MTTR", rota: "/confiabilidade" },
-      { rotulo: "Mão de obra e backlog", rota: "/mao_de_obra" },
     ],
   },
   {
@@ -1394,7 +1392,7 @@ export const GUIAS: Guia[] = [
       "Separe o backlog por prioridade e por tipo: preventiva atrasada pesa mais que melhoria.",
       "Revise o backlog toda semana, junto com a programação.",
     ],
-    links: [{ rotulo: "Mão de obra e backlog", rota: "/mao_de_obra" }],
+    links: [{ rotulo: "Ordens", rota: "/ordens" }],
   },
   {
     id: "aderencia_programacao",
@@ -1412,7 +1410,6 @@ export const GUIAS: Guia[] = [
     ],
     links: [
       { rotulo: "Mapa 52 semanas (carga × capacidade por mês)", rota: "/planos?vista=mapa&vis=mensal" },
-      { rotulo: "Execução das atividades", rota: "/execucao" },
     ],
   },
   {

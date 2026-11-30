@@ -41,7 +41,9 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/programacao", destination: "/planos", permanent: false },
       { source: "/calendario", destination: "/planos", permanent: false },
-      { source: "/semanal", destination: "/planos?vista=mapa&vis=mensal", permanent: false }];
+      { source: "/semanal", destination: "/planos?vista=mapa&vis=mensal", permanent: false },
+      // abas excluídas (pedido do usuário, 30/11/2026): endereço antigo leva ao Painel
+      ...["/qualidade", "/cartao", "/programacao_paradas", "/execucao", "/mao_de_obra", "/gestao_hh"].map((source) => ({ source, destination: "/painel", permanent: false }))];
   },
   async headers() {
     const paginas = process.env.NODE_ENV === "production" ? [{ source: "/((?!api/).*)", headers: [{ key: "Content-Security-Policy", value: csp }] }] : [];

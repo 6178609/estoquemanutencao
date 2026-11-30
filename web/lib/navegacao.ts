@@ -33,10 +33,6 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
   { titulo: "Planejamento", abas: [
     { id: "ordens", titulo: "Ordens", icone: "ClipboardList", rota: "/ordens" },
     { id: "planos", titulo: "Planos", icone: "CalendarRange", rota: "/planos" },
-    { id: "execucao", titulo: "Execução das atividades", icone: "CircleCheckBig", rota: "/execucao" },
-    { id: "mao_de_obra", titulo: "Mão de obra e backlog", icone: "HardHat", rota: "/mao_de_obra" },
-    { id: "gestao_hh", titulo: "Gerenciador de HH", icone: "UsersRound", rota: "/gestao_hh" },
-    { id: "programacao_paradas", titulo: "Programação de paradas", icone: "CalendarCog", rota: "/programacao_paradas" },
     { id: "agenda_hh", titulo: "Controle de HH", icone: "CalendarClock", rota: "/agenda_hh" },
     { id: "treinamentos_ferias", titulo: "Treinamentos e férias", icone: "GraduationCap", rota: "/treinamentos_ferias" },
   ] },
@@ -47,14 +43,15 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
     { id: "requisicoes", titulo: "Requisições", icone: "Receipt", rota: "/requisicoes" },
     { id: "cadastro_material", titulo: "Cadastro de material", icone: "PackagePlus", rota: "/cadastro_material" },
     { id: "ubm", titulo: "UBM (armário kanban)", icone: "Archive", rota: "/ubm" },
-    { id: "cartao", titulo: "Cartão de crédito", icone: "CreditCard", rota: "/cartao" },
   ] },
   { titulo: "Configuração", abas: [
     { id: "metas", titulo: "Metas e parâmetros", icone: "SlidersHorizontal", rota: "/metas" },
-    { id: "qualidade", titulo: "Qualidade dos dados", icone: "BadgeCheck", rota: "/qualidade" },
     { id: "dados", titulo: "Fontes de dados", icone: "FolderOpen", rota: "/dados" },
   ] },
 ];
+
+/** Abas excluídas do site (pedido do usuário, 30/11/2026): ficam fora mesmo se ainda marcadas na lista de um usuário. */
+export const ABAS_EXCLUIDAS: ReadonlySet<string> = new Set(["qualidade", "cartao", "programacao_paradas", "execucao", "mao_de_obra", "gestao_hh"]);
 
 export const TODAS = GRUPOS.flatMap((g) => g.abas.map((a) => a.id));
 

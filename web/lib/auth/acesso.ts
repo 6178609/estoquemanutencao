@@ -7,7 +7,7 @@
  *   conta antiga sem função: administrador vê todas, os demais Estoque e Suporte Técnico.
  * Minha conta é de todos; Usuários, só de administrador (não são abas).
  */
-import { TODAS } from "../navegacao";
+import { ABAS_EXCLUIDAS, TODAS } from "../navegacao";
 
 export const FUNCOES: Record<string, string> = { lider: "Líder de manutenção", analista: "Analista", manutentor: "Manutentor", terceiro: "Terceiro" };
 export const PERFIS: Record<string, string> = { admin: "Administrador", editor: "Editor", leitor: "Leitor" };
@@ -55,7 +55,8 @@ export function idPagina(pagina: string): string {
 }
 
 export function abasPersonalizadas(u: Usuario | null): Set<string> | null {
-  return Array.isArray(u?.abas) ? new Set((u!.abas as unknown[]).map((a) => idPagina(String(a)))) : null;
+  return Array.isArray(u?.abas)
+    ? new Set((u!.abas as unknown[]).map((a) => idPagina(String(a))).filter((a) => !ABAS_EXCLUIDAS.has(a))) : null;
 }
 
 /** Abas do "Padrão da função" (quando não há lista própria). */
