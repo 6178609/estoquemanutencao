@@ -32,13 +32,13 @@ function Multi({ nome, chave, opcoes, selecionados, aoMudar }: {
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setAberto(!aberto)} aria-expanded={aberto}
-        className={clsx("inline-flex h-9 max-w-[220px] items-center gap-1.5 rounded-lg border px-3 text-[13px] transition",
+        className={clsx("inline-flex h-11 max-w-[220px] items-center gap-1.5 rounded-lg border px-3 text-[13px] transition lg:h-9",
           selecionados.length ? "border-marca-500/40 bg-marca-500/8 text-texto" : "border-borda bg-superficie text-texto-2 hover:border-borda-forte")}>
         <span className="text-texto-3">{nome}:</span><span className="truncate font-medium">{resumo}</span>
         <ChevronDown className="size-3.5 shrink-0 text-texto-3" />
       </button>
       {aberto && (
-        <div className="absolute left-0 z-30 mt-1.5 w-72 rounded-xl border border-borda bg-superficie p-2 shadow-flutuante">
+        <div className="menu-entra absolute left-0 z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-borda bg-superficie p-2 shadow-flutuante">
           {opcoes.length > 8 && (
             <label className="mb-1.5 flex items-center gap-2 rounded-lg border border-borda px-2.5">
               <Search className="size-3.5 text-texto-3" />
@@ -52,7 +52,7 @@ function Multi({ nome, chave, opcoes, selecionados, aoMudar }: {
               const marcado = selecionados.includes(o.valor);
               return (
                 <button key={o.valor} onClick={() => alternar(o.valor)} aria-pressed={marcado}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-superficie-2">
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-superficie-2 lg:min-h-9">
                   <span className={clsx("grid size-4 shrink-0 place-items-center rounded border", marcado ? "border-marca-500 bg-marca-500 text-white" : "border-borda-forte")}>
                     {marcado && <Check className="size-3" strokeWidth={3} />}
                   </span>
@@ -123,11 +123,11 @@ export function BarraFiltros({ ini, fim, opcoes, recorte, dadosAte, periodo = tr
   const algum = sel.area.length + sel.setor.length + sel.centro.length + sel.tipo.length > 0;
 
   return (
-    <div className="nao-imprimir relative z-20 -mx-4 border-b border-borda bg-fundo/90 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 lg:sticky lg:top-0">
+    <div aria-busy={pendente || undefined} className="nao-imprimir relative z-20 -mx-4 border-b border-borda bg-fundo/90 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 lg:sticky lg:top-0">
       <div className="flex flex-wrap items-center gap-2">
         {periodo && (
           <div ref={periodoRef} className="relative flex max-w-full items-center gap-1.5">
-            <div className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-lg border border-borda bg-superficie px-2 text-[13px]">
+            <div className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg border border-borda bg-superficie px-2 text-[13px] lg:h-9">
               <CalendarRange className="size-4 shrink-0 text-texto-3" />
               <input type="date" name="data-inicial" autoComplete="off" value={ini} max={fim} onChange={(e) => e.target.value && aplicar({ ini: e.target.value })}
                 aria-label="Data inicial" className="w-[6.9rem] min-w-0 bg-transparent [color-scheme:inherit] sm:w-auto" />
@@ -135,14 +135,14 @@ export function BarraFiltros({ ini, fim, opcoes, recorte, dadosAte, periodo = tr
               <input type="date" name="data-final" autoComplete="off" value={fim} min={ini} onChange={(e) => e.target.value && aplicar({ fim: e.target.value })}
                 aria-label="Data final" className="w-[6.9rem] min-w-0 bg-transparent sm:w-auto" />
             </div>
-            <button onClick={() => setMenuPeriodo(!menuPeriodo)} aria-expanded={menuPeriodo} aria-controls={menuAtalhosId} title="Atalhos de período: mês atual, últimos meses, ano…" className="inline-flex h-9 items-center gap-1 rounded-lg border border-borda bg-superficie px-2.5 text-[13px] text-texto-2 hover:border-borda-forte">
+            <button onClick={() => setMenuPeriodo(!menuPeriodo)} aria-expanded={menuPeriodo} aria-controls={menuAtalhosId} title="Atalhos de período: mês atual, últimos meses, ano…" className="inline-flex h-11 items-center gap-1 rounded-lg border border-borda bg-superficie px-2.5 text-[13px] text-texto-2 transition hover:border-borda-forte lg:h-9">
               Período <ChevronDown className="size-3.5" />
             </button>
             {menuPeriodo && (
-              <div id={menuAtalhosId} className="absolute left-0 top-10 z-30 w-52 rounded-xl border border-borda bg-superficie p-1.5 shadow-flutuante" onMouseLeave={() => setMenuPeriodo(false)} onKeyDown={(e) => { if (e.key === "Escape") setMenuPeriodo(false); }}>
+              <div id={menuAtalhosId} className="menu-entra absolute left-0 top-full z-30 mt-1 w-52 rounded-xl border border-borda bg-superficie p-1.5 shadow-flutuante" onMouseLeave={() => setMenuPeriodo(false)} onKeyDown={(e) => { if (e.key === "Escape") setMenuPeriodo(false); }}>
                 {ATALHOS.map((a) => (
                   <button key={a} onClick={() => { setMenuPeriodo(false); aplicar({ atalho: a, ini: null, fim: null }); }}
-                    className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-superficie-2">{a}</button>
+                    className="block min-h-11 w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-superficie-2 lg:min-h-9">{a}</button>
                 ))}
               </div>
             )}
@@ -158,11 +158,13 @@ export function BarraFiltros({ ini, fim, opcoes, recorte, dadosAte, periodo = tr
         )}
         {algum && (
           <button onClick={() => aplicar({ area: null, setor: null, centro: null, tipo: null })}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-texto-3 hover:bg-superficie-2 hover:text-texto">
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-texto-3 transition hover:bg-superficie-2 hover:text-texto lg:h-9">
             <FilterX className="size-4" /> Limpar
           </button>
         )}
         <span className="ml-auto text-[12.5px] text-texto-3">
+          {/* retorno na hora (Doherty): o filtro já foi aceito e a página está recalculando */}
+          <span aria-live="polite">{pendente ? <span className="font-medium text-texto-2">Atualizando… · </span> : null}</span>
           {dadosAte && <span className="font-medium text-texto-2" title="Último dia coberto pelas bases de ordens e apontamentos: atrasos e o período contam até essa data.">{dadosAte} · </span>}
           {recorte}
         </span>

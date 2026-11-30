@@ -1,5 +1,6 @@
 import { UserRoundCheck } from "lucide-react";
 
+import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { Marca } from "@/components/Marca";
 import { IconeQuadro, Titulo } from "@/components/ui";
 import { FormularioDados } from "./conta/FormularioDados";
@@ -16,7 +17,7 @@ export function AtualizacaoObrigatoria({ nome, email, primeira, sair }: {
       <header className="border-b border-borda">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between px-4 sm:px-8">
           <Marca />
-          <form action={sair}><button className="text-[14px] text-texto-3 transition-colors hover:text-texto">Sair</button></form>
+          <form action={sair}><BotaoEnviar enviando="Saindo…" className="inline-flex min-h-11 items-center gap-2 px-2 text-[14px] text-texto-3 transition hover:text-texto">Sair</BotaoEnviar></form>
         </div>
       </header>
       <main id="conteudo" tabIndex={-1} className="relative focus:outline-none">

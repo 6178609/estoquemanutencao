@@ -14,16 +14,19 @@ export const ESPECTRO = {
 } as const;
 export type Tom = keyof typeof ESPECTRO | "neutro";
 
+/** Pressionar (squash): o botão afunda a 98% ao tocar e volta na duração rápida; desabilitado não reage. */
+const PRESSIONA = "enabled:active:scale-[.98]";
+
 export const BOTAO_PRIMARIO =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tinta px-5 font-display text-[15px] font-medium text-tinta-texto transition hover:bg-[var(--acao-forte)] disabled:cursor-not-allowed disabled:opacity-60";
+  `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tinta px-5 font-display text-[15px] font-medium text-tinta-texto transition hover:bg-[var(--acao-forte)] disabled:cursor-not-allowed disabled:opacity-60 ${PRESSIONA}`;
 /** Ação compacta (vincular, incluir numa lista): mesmo visual do primário em 36 px; o toque de 44 px vem do contexto. */
 export const BOTAO_COMPACTO =
-  "inline-flex h-9 min-h-9 items-center justify-center gap-1.5 rounded-lg bg-tinta px-3 font-display text-[13px] font-medium text-tinta-texto transition hover:bg-[var(--acao-forte)] disabled:cursor-not-allowed disabled:opacity-60";
+  `inline-flex h-9 min-h-9 items-center justify-center gap-1.5 rounded-lg bg-tinta px-3 font-display text-[13px] font-medium text-tinta-texto transition hover:bg-[var(--acao-forte)] disabled:cursor-not-allowed disabled:opacity-60 ${PRESSIONA}`;
 export const BOTAO_SECUNDARIO =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-borda-forte bg-superficie px-4 font-display text-[15px] font-medium text-texto transition hover:bg-superficie-2";
+  `inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-borda-forte bg-superficie px-4 font-display text-[15px] font-medium text-texto transition hover:bg-superficie-2 ${PRESSIONA}`;
 /** Ação destrutiva (excluir, cancelar pedido): vermelho da marca Alpargatas, texto branco. */
 export const BOTAO_PERIGO =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#B5121B] px-5 font-display text-[15px] font-medium text-white transition hover:bg-[#9A0F17] disabled:cursor-not-allowed disabled:opacity-60";
+  `inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#B5121B] px-5 font-display text-[15px] font-medium text-white transition hover:bg-[#9A0F17] disabled:cursor-not-allowed disabled:opacity-60 ${PRESSIONA}`;
 
 /** Sobretítulo do topo da seção ("4.093 materiais · MB52 de hoje ›"): caixa alta, cor de ação, sem borda. */
 export function Pilula({ children, href }: { children: React.ReactNode; href?: string }) {

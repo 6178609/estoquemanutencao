@@ -135,5 +135,7 @@ function Busca({ placeholder, inicial, aoMudar }: { placeholder: string; inicial
     const t = setTimeout(() => { ultimo.current = v; aoMudar(v.trim()); }, 350);
     return () => clearTimeout(t);
   }, [v, aoMudar]);
-  return <CampoBusca valor={v} aoMudar={setV} placeholder={placeholder} />;
+  // Enter: busca na hora, sem a espera
+  const enviar = (x: string) => { ultimo.current = x; aoMudar(x.trim()); };
+  return <CampoBusca valor={v} aoMudar={setV} aoEnviar={enviar} placeholder={placeholder} />;
 }

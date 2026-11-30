@@ -193,6 +193,9 @@
   gráficos, stack Next.js/shadcn). Usar ao criar ou mexer em telas do site, junto com o visual atual (cores SIM/
   Alpargatas de `web/app/globals.css`). Busca: `python3 .claude/skills/ui-ux-pro-max/scripts/search.py "<consulta>"
   --domain <ux|style|color|typography|chart>` ou `--stack nextjs`.
+- `principios-ux-animacao` (do projeto, pedido do usuário, 30/11/2026): os 12 princípios de animação e as leis de UX
+  (Fitts, Hick, Miller, Doherty, Postel, Jakob) em regras do site, com tokens de movimento (`--dur-*`/`--ease-*` em
+  `globals.css`, `lib/movimento.ts`) e checklist. **Usar sempre junto com a `ui-ux-pro-max` ao criar ou mexer em telas.**
 - `find-skills` (Vercel, MIT): procura skills prontas no ecossistema (`npx skills find …`, skills.sh) quando o
   pedido for uma capacidade nova. Instalar só com o OK do usuário, **no projeto** (`.claude/skills/<nome>`, com a
   LICENSE), depois de ler o código: nada que acesse rede, rode comandos ou peça credenciais sem motivo claro.

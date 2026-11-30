@@ -3,6 +3,7 @@
 import { ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle, Sparkles, UserRound } from "lucide-react";
 import { useActionState, useState } from "react";
 
+import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { BOTAO_PRIMARIO } from "@/components/ui";
 import { INATIVIDADE_MIN } from "@/lib/auth/inatividade";
 
@@ -17,7 +18,7 @@ export function FormularioEntrada({ demo, volta = "" }: { demo: boolean; volta?:
       {demo && (
         <form action={acaoDemo}>
           {volta && <input type="hidden" name="volta" value={volta} />}
-          <button className="group flex w-full items-center justify-between rounded-xl border border-borda bg-superficie-2 px-4 py-3.5 text-left transition hover:border-marca-300">
+          <BotaoEnviar enviando="Entrando na demonstração…" className="group flex min-h-[68px] w-full items-center justify-between gap-2 rounded-xl border border-borda bg-superficie-2 px-4 py-3.5 text-left transition hover:border-marca-300 enabled:active:scale-[.99]">
             <span>
               <span className="flex items-center gap-2 font-display font-medium text-marca-600 dark:text-marca-300">
                 <Sparkles className="size-4" /> Entrar na demonstração
@@ -25,7 +26,7 @@ export function FormularioEntrada({ demo, volta = "" }: { demo: boolean; volta?:
               <span className="mt-0.5 block text-[12.5px] text-texto-3">Dados fictícios — o site ainda não está ligado ao repositório de dados.</span>
             </span>
             <ArrowRight className="size-4 text-texto-3 transition group-hover:translate-x-1" />
-          </button>
+          </BotaoEnviar>
         </form>
       )}
 

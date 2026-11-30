@@ -60,5 +60,15 @@ export function normalizarBusca(t: string): string {
 /** Todos os termos (separados por espaço) aparecem no texto já normalizado? */
 export function casaBusca(textoNormalizado: string, busca: string): boolean {
   const termos = normalizarBusca(busca).split(/\s+/).filter(Boolean);
-  return termos.every((t) => textoNormalizado.includes(t));
+  return termos.every((t) => textoNormalizado.includes(t) || casaSemZeros(textoNormalizado, t));
+}
+
+/**
+ * Código digitado com zeros à esquerda ("000123456", como no SAP) casa com o código guardado sem eles ("123456").
+ * Só para termo todo em dígitos que, sem os zeros, ainda tem 4 dígitos ou mais (assim "007" não vira "7" e casa com tudo).
+ */
+function casaSemZeros(textoNormalizado: string, termo: string): boolean {
+  if (!/^0+\d+$/.test(termo)) return false;
+  const semZeros = termo.replace(/^0+/, "");
+  return semZeros.length >= 4 && new RegExp(`(^|[^0-9])${semZeros}($|[^0-9])`).test(textoNormalizado);
 }

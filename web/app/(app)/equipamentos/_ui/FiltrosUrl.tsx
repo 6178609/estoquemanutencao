@@ -52,13 +52,19 @@ export function FiltrosUrl({ campos, zerar = [] }: { campos: CampoFiltro[]; zera
     if (espera.current) clearTimeout(espera.current);
     espera.current = setTimeout(() => ir((p) => (v.trim() ? p.set(buscaCampo.param, v.trim()) : p.delete(buscaCampo.param))), 350);
   };
+  // Enter: busca na hora, sem a espera da digitação
+  const enviarBusca = (v: string) => {
+    if (!buscaCampo) return;
+    if (espera.current) clearTimeout(espera.current);
+    ir((p) => (v.trim() ? p.set(buscaCampo.param, v.trim()) : p.delete(buscaCampo.param)));
+  };
 
   const algum = campos.some((c) => sp.get(c.param) != null);
   return (
     <div className="flex flex-col gap-3 rounded-cartao border border-borda bg-superficie p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         {buscaCampo?.tipo === "busca" && (
-          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px] sm:flex-1"><CampoBusca valor={texto} aoMudar={mudarBusca} placeholder={buscaCampo.placeholder} /></div>
+          <div className="w-full min-w-0 sm:w-auto sm:min-w-[260px] sm:flex-1"><CampoBusca valor={texto} aoMudar={mudarBusca} aoEnviar={enviarBusca} placeholder={buscaCampo.placeholder} /></div>
         )}
         {campos.map((c) => {
           if (c.tipo === "multi")
