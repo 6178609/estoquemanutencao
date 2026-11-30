@@ -29,7 +29,7 @@ export default async function FontesDeDados() {
     ? await f.versoes(true).then(async (v) => [await manifesto(), v] as [Record<string, InfoBase>, Map<string, string>])
     : [{}, new Map<string, string>()];
   const agora = Date.now();
-  // a equipe é cadastrada à mão no Gerenciador de HH: não é mais uma base importada
+  // a equipe é cadastrada à mão em Controle de HH → Equipe: não é mais uma base importada
   const bases = TIPOS.filter((tipo) => !TIPOS_SEM_ENVIO.has(tipo)).map((tipo) => {
     const caminho = DESTINO[tipo];
     const info = man[caminho] || {};
@@ -46,7 +46,7 @@ export default async function FontesDeDados() {
     <Pagina>
       <Cabecalho titulo="Fontes de dados," destaque="os exports do SAP num lugar só."
         sobre={<Pilula>{modo() === "demo" ? "Demonstração" : `${carregadas} de ${bases.length} bases carregadas`}</Pilula>}
-        subtitulo="Anexe os exports (IW38, MB52, IW28, IH08, IP19, IW47, IW13, requisições, Sysmat, Gerenciador de AF, custo dos materiais). O site reconhece cada base pelos cabeçalhos, compacta no seu navegador e grava no repositório de dados — vale sempre o envio mais recente." />
+        subtitulo="Anexe os exports (IW38, MB52, IW28, IH08, IP19, IW47, IW13, requisições, Sysmat, Gerenciador de AF, custo dos materiais; a equipe é cadastrada em Controle de HH → Equipe). O site reconhece cada base pelos cabeçalhos, compacta no seu navegador e grava no repositório de dados — vale sempre o envio mais recente." />
 
       <FotosAutomaticas resumo={fotos} pode={podeEditar(u)} />
 

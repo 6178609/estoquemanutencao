@@ -13,8 +13,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
     uma amostra dos códigos pela referência antes de confirmar em massa; confirmar as sugestões de correspondência.
 
 - **Abas excluídas (30/11):** Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades,
-  Mão de obra e backlog e Gerenciador de HH. Sem o Gerenciador de HH, a equipe e as ausências que não são férias/treinamento
-  ficam como estão (não há mais tela para editar): decidir com o usuário se a edição da equipe vai para outra aba.
+  Mão de obra e backlog e Gerenciador de HH. A edição da equipe (cadastro, jornada, % disponível e ausências) foi para a sub-aba
+  Equipe do Controle de HH.
 
 - **Fotos e datasheets dos materiais (só almoxarifado desde 16/11)**
   - Estado (29/11, fim da segunda tentativa): 667 de 901 fotos baixadas no padrão 1600×1600 (234 em lojas que bloqueiam o download, 207 com 3 falhas ou mais: trocar a página por outra com a mesma REF). Todos os materiais do almoxarifado com fabricante e REF já passaram pela segunda tentativa (só REF + fabricante, 5 conectores: Exa, Tavily, Parallel, Firecrawl, WebSearch); a rodada contínua foi desligada. Próximo passo proposto: terceira estratégia pela descrição/PDM com foto Ilustrativa, com o OK do usuário.

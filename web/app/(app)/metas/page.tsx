@@ -74,7 +74,7 @@ async function SecaoCapacidade({ c, edita }: { c: Awaited<ReturnType<typeof cont
   }).sort((a, b) => (b.media ?? -1) - (a.media ?? -1) || a.centro.localeCompare(b.centro));
   return (
     <div className="space-y-10">
-      <Secao titulo="Jornada semanal" destaque="por técnico" sub="Base da utilização da mão de obra e da capacidade sugerida (o Gerenciador de HH pode ter jornada própria por pessoa).">
+      <Secao titulo="Jornada semanal" destaque="por técnico" sub="Base da utilização da mão de obra e da capacidade sugerida (a equipe do Controle de HH pode ter jornada própria por pessoa).">
         <EditorJornada horas={horas} edita={edita} />
       </Secao>
       <Secao titulo="Custo da produção parada" destaque="por hora parada" sub="Valor de cada hora de produção perdida. Sem os dois parâmetros, o iceberg da aba Custos não mostra a linha de parada.">

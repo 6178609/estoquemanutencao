@@ -53,7 +53,7 @@ export async function Mapa52({ params }: { params: Params }) {
   const b = barra(c);
   const cab = <>
     <Cabecalho titulo="Planos de manutenção," destaque="o mapa de 52 semanas do ano inteiro."
-      sobre="Planos · IP19" subtitulo="Cada chamada da IP19 na sua semana do ano, com o HH previsto contra a capacidade da equipe (Gerenciador de HH)." />
+      sobre="Planos · IP19" subtitulo="Cada chamada da IP19 na sua semana do ano, com o HH previsto contra a capacidade da equipe (Controle de HH → Equipe)." />
     <AbasProgramacao params={params} atual="mapa" />
   </>;
   const moldura = (filhos: React.ReactNode) => (
@@ -83,7 +83,7 @@ export async function Mapa52({ params }: { params: Params }) {
   const avDis = m52.avancoPor(filtro, m52.disciplina, hojeDados);
   const geral = m52.avancoPor(filtro, () => "Total", hojeDados)[0] ?? null;
 
-  // capacidade de cada semana: Gerenciador de HH (jornada, % disponível e ausências) ou a configurada em Metas
+  // capacidade de cada semana: equipe do Controle de HH (jornada, % disponível e ausências) ou a configurada em Metas
   const d = await dados(c);
   const pessoas = ind.pessoasHh(d);
   const conf = Object.fromEntries(Object.entries(d.capacidade ?? {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));

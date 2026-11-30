@@ -13,13 +13,14 @@ import { Backup } from "./Backup";
 import { CalendarioEditavel } from "./CalendarioEditavel";
 import { Cobertura } from "./Cobertura";
 import { Comparativo } from "./Comparativo";
+import { Equipe } from "./Equipe";
 import { Horas } from "./Horas";
 import { Programacao } from "./Programacao";
 
 export const metadata: Metadata = { title: "Controle de HH" };
 export const dynamic = "force-dynamic";
 
-const VISOES = ["Horas disponíveis", "Programação", "Comparativo", "Cobertura", "Calendário"];
+const VISOES = ["Horas disponíveis", "Programação", "Comparativo", "Cobertura", "Calendário", "Equipe"];
 
 /**
  * Controle de HH (recriação do app "Controle de HH | PCM"): horas disponíveis dos técnicos, programação de serviços,
@@ -52,6 +53,7 @@ export default async function ControleHh(props: { searchParams: Promise<Record<s
         {visao === "Programação" && <Programacao tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} edita={edita} equipamentos={equipamentos} />}
         {visao === "Comparativo" && <Comparativo tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} />}
         {visao === "Cobertura" && <Cobertura tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} />}
+        {visao === "Equipe" && <Equipe params={params} edita={edita} />}
         {visao === "Calendário" && <CalendarioEditavel tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} edita={edita} equipamentos={equipamentos} />}
       </div>
     </Pagina>

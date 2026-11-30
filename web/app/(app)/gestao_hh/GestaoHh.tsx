@@ -68,7 +68,7 @@ export function GestaoHh({ visao, pessoas, ausencias, hoje, ini, fim, edita, hor
       </div>
       <GradeTiles colunas={5}>
         <Tile rotulo="Pessoas" valor={int(vis.length)} detalhe={`${int(cap.length)} contam na capacidade`}
-          dica="Pessoas da equipe da Gestão de HH no recorte. Apoio/gestão e planejamento não contam na capacidade, a menos que alguém marque." />
+          dica="Pessoas da equipe (Controle de HH → Equipe) no recorte. Apoio/gestão e planejamento não contam na capacidade, a menos que alguém marque." />
         <Tile rotulo="HH da jornada" valor={horas(brutas)} detalhe={`${int(fim - ini + 1)} dias corridos`}
           dica="Jornada semanal × dias do período ÷ 7, de quem conta na capacidade." />
         <Tile rotulo="Ausências" valor={horas(cap.reduce((s, p) => s + p.horasAusente, 0))}
@@ -237,7 +237,7 @@ export function Ausencias({ pessoas, npsVis, ausencias, hoje, edita, tipos, tipo
   const [ocupado, iniciar] = useTransition();
   const porNp = new Map(pessoas.map((p) => [p.np, p]));
   const linhas = ausencias.filter((a) => (!npsVis || npsVis.has(a.np)) && (passadas || a.ate >= hoje))
-    .map((a) => ({ ...a, nome: porNp.get(a.np)?.nome ?? "(fora da equipe da Gestão de HH)", centro: porNp.get(a.np)?.centro ?? "",
+    .map((a) => ({ ...a, nome: porNp.get(a.np)?.nome ?? "(fora da equipe (Controle de HH → Equipe))", centro: porNp.get(a.np)?.centro ?? "",
       dias: a.ate - a.de + 1, situacao: situacao(a, hoje), chave: `${a.np}\u0000${a.id}` }))
     .sort((x, y) => x.de - y.de || x.nome.localeCompare(y.nome));
 
