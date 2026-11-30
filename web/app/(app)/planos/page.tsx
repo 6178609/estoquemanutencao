@@ -19,6 +19,7 @@ import { TabelaLonga, type Celula } from "./_comum/TabelaLonga";
 import { AbasProgramacao } from "./AbasProgramacao";
 import { COR_SITUACAO, EXPLICA, estiloCelula } from "./cores";
 import { Mapa52 } from "./Mapa52";
+import { P1M } from "./P1M";
 
 export const metadata: Metadata = { title: "Planos de manutenção" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function Planos(props: { searchParams: Promise<Params> }) {
   await exigir("planos");
   const params = await props.searchParams;
   if (params.vista === "mapa") return <Mapa52 params={params} />;
+  if (params.vista === "p1m") return <P1M params={params} />;
   const c = await contexto(params);
   const b = barra(c);
   const cab = <>
