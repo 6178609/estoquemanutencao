@@ -36,7 +36,7 @@ export function Gaveta({ aberta, aoFechar, titulo, subtitulo, children }: { aber
       {aberta && (
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby={idTitulo}>
           <motion.div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={aoFechar}
-            initial={{ opacity: 0 }} animate={{ opacity: 1, transition: SAIDA }} exit={{ opacity: 0, transition: SAIDA }} />
+            initial={{ opacity: 0 }} animate={{ opacity: 1, transition: ENTRADA }} exit={{ opacity: 0, transition: SAIDA }} />
           <motion.aside className="absolute inset-y-0 right-0 flex w-full max-w-xl flex-col bg-superficie shadow-flutuante"
             initial={{ x: "100%" }} animate={{ x: 0, transition: ENTRADA }} exit={{ x: "100%", transition: SAIDA }}>
             <header className="flex items-start justify-between gap-4 border-b border-borda px-6 py-5">
