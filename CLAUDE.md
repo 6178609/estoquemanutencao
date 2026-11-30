@@ -137,6 +137,19 @@
   abatida (totais líquidos). Regras `lib/estoque/historicoIw13.ts`, servidor `lib/dados/historicoIw13.ts`, rota `/api/estoque/historico`.
   Spec `docs/superpowers/specs/2026-11-27-estoque-historico-iw13-design.md`.
 
+## Indicadores F26 (sub-abas P1M em Planos e Backlog em Notas, pedido do usuário, 30/11/2026)
+- Recriam duas páginas da dashboard Power BI "Indicadores - Manutenção F26": `/planos?vista=p1m` ("P1M – Plano mensal",
+  `app/(app)/planos/P1M.tsx`) e `/notas?vista=backlog` ("Backlog de notas (F26)", `app/(app)/notas/BacklogF26.tsx`). Regras puras em
+  `web/lib/indicadoresF26/regras.ts`, testes em `testes/indicadoresF26.test.ts`, e2e em `e2e/indicadores_f26.spec.ts`; visual em
+  `components/IndicadoresF26.tsx` (faixas e cabeçalhos no verde `--tinta`). Filtros próprios no endereço (`f26*` e `bn*`), sem a barra global.
+- P1M: ordens da IW38 com "Plano de manutenção" preenchido e "Data-base do início" no período (padrão = mês atual de Brasília),
+  com as operações da IW38OP (pela Ordem). **Tx. Execução = Finalizadas ÷ Operações (COUNTA de Operação)**; operação finalizada
+  (definida pelo usuário) = Status do sistema da IW38OP com a palavra CONF ou ENTE (`operacaoFinalizada`). TAG = Campo de ordenação
+  da operação, senão o da ordem, senão o campo geral do equipamento.
+- Backlog: todas as notas da IW28. **Tx Conversão NOTAS = DISTINCTCOUNT(Ordem) ÷ DISTINCTCOUNT(Nota)**, com a semântica do DAX: havendo
+  nota sem ordem, o vazio conta como 1 ordem distinta no numerador (`resumoNotas`); o cartão "Ordens" mostra as distintas sem o vazio.
+- O preparo lê também Conds.instal. (IW38/IW38OP), Localização e Campo de ordenação (IW38OP) e Campo de ordenação (IW28), campos opcionais.
+
 ## Avisos por e-mail
 - Aviso semanal de treinamentos vencendo aos líderes (função Líder, ativo, com e-mail em Usuários): toda segunda 8h
   (cron no `web/vercel.json` → `/api/avisos/treinamentos`, protegido por `CRON_SECRET` (criado em 20/11/2026) — **pendente: sem SMTP na
