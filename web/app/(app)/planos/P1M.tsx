@@ -56,11 +56,11 @@ export async function P1M({ params }: { params: Params }) {
       <Controles controles={[
         { tipo: "periodo", de: "f26de", ate: "f26ate", valorDe: iso(ini), valorAte: iso(fim), rotulo: "Data. ini",
           atalhos: atalhos(hoje, ["Este mês", "Mês passado", "Próximo mês", "Ano atual"]) },
-        { tipo: "multi", chave: "f26sit", rotulo: "Situação", valor: sel.situacoes, opcoes: f26.opcoes(todas, (x) => x.situacao) },
-        { tipo: "multi", chave: "f26loc", rotulo: "Localização", valor: sel.localizacoes, opcoes: f26.opcoes(todas, (x) => x.localizacao) },
-        { tipo: "multi", chave: "f26st", rotulo: "Status", valor: sel.status.valores, opcoes: f26.opcoes(todas, (x) => x.status) },
-        { tipo: "multi", chave: "f26tag", rotulo: "TAG", valor: sel.tag.valores, opcoes: f26.opcoes(todas, (x) => x.tag) },
-        { tipo: "multi", chave: "f26eq", rotulo: "Equipamento", valor: sel.equipamento.valores, opcoes: f26.opcoes(todas, (x) => x.equipamento) },
+        { tipo: "multi", chave: "f26sit", rotulo: "Situação", valor: sel.situacoes, opcoes: f26.opcoes(todas, (x) => x.situacao, sel.situacoes) },
+        { tipo: "multi", chave: "f26loc", rotulo: "Localização", valor: sel.localizacoes, opcoes: f26.opcoes(todas, (x) => x.localizacao, sel.localizacoes) },
+        { tipo: "multi", chave: "f26st", rotulo: "Status", valor: sel.status.valores, opcoes: f26.opcoes(todas, (x) => x.status, sel.status.valores) },
+        { tipo: "multi", chave: "f26tag", rotulo: "TAG", valor: sel.tag.valores, opcoes: f26.opcoes(todas, (x) => x.tag, sel.tag.valores) },
+        { tipo: "multi", chave: "f26eq", rotulo: "Equipamento", valor: sel.equipamento.valores, opcoes: f26.opcoes(todas, (x) => x.equipamento, sel.equipamento.valores) },
       ]} />
       <div className="grid gap-2 md:grid-cols-3">
         <Controles controles={[{ tipo: "busca", chave: "f26stq", valor: sel.status.busca, placeholder: "Status contém… (ex.: CONF)" }]} />

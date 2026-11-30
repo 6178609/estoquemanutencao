@@ -28,9 +28,11 @@ export function FaixaF26({ children, className }: { children: React.ReactNode; c
 export type CelulaF26 = string | number;
 
 /** Tabela de agrupamento (rótulo + números), cabeçalho verde, rolagem interna e linha de total opcional. */
-export function TabelaF26({ titulo, colunas, linhas, total, altura = 300, vazio = "Nada no filtro." }: {
-  titulo: string; colunas: string[]; linhas: CelulaF26[][]; total?: CelulaF26[]; altura?: number; vazio?: string;
+export function TabelaF26({ titulo, colunas, linhas: todas, total, altura = 300, vazio = "Nada no filtro.", limite = 100 }: {
+  titulo: string; colunas: string[]; linhas: CelulaF26[][]; total?: CelulaF26[]; altura?: number; vazio?: string; limite?: number;
 }) {
+  // agrupamentos grandes (milhares de TAGs/locais): mostra os maiores; o total continua sendo de tudo
+  const linhas = todas.slice(0, limite);
   const fmt = (v: CelulaF26) => (typeof v === "number" ? v.toLocaleString("pt-BR") : v);
   return (
     <section className="min-w-0 overflow-hidden rounded-cartao border border-borda bg-superficie" aria-label={titulo}>
@@ -65,6 +67,11 @@ export function TabelaF26({ titulo, colunas, linhas, total, altura = 300, vazio 
           )}
         </table>
       </div>
+      {todas.length > linhas.length && (
+        <p className="border-t border-borda px-3 py-1.5 text-[11.5px] text-texto-3">
+          Mostrando os {linhas.length.toLocaleString("pt-BR")} maiores de {todas.length.toLocaleString("pt-BR")}; o total é de todos. Use os filtros para ver o resto.
+        </p>
+      )}
     </section>
   );
 }

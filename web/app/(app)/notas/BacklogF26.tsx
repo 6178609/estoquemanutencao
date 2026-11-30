@@ -63,9 +63,9 @@ export async function BacklogF26({ params }: { params: Params }) {
       <Controles controles={[
         { tipo: "periodo", de: "bnde", ate: "bnate", valorDe: iso(vIni), valorAte: iso(vFim), rotulo: "Data",
           atalhos: atalhos(hoje, ["Este mês", "Mês passado", "Ano atual", "Tudo"], minimo, maximo) },
-        { tipo: "multi", chave: "bnloc", rotulo: "Localização", valor: sel.localizacoes, opcoes: f26.opcoes(todas, (x) => x.localizacao) },
-        { tipo: "multi", chave: "bntag", rotulo: "TAG", valor: sel.tag.valores, opcoes: f26.opcoes(todas, (x) => x.tag) },
-        { tipo: "multi", chave: "bneq", rotulo: "Equipamento", valor: sel.equipamento.valores, opcoes: f26.opcoes(todas, (x) => x.equipamento) },
+        { tipo: "multi", chave: "bnloc", rotulo: "Localização", valor: sel.localizacoes, opcoes: f26.opcoes(todas, (x) => x.localizacao, sel.localizacoes) },
+        { tipo: "multi", chave: "bntag", rotulo: "TAG", valor: sel.tag.valores, opcoes: f26.opcoes(todas, (x) => x.tag, sel.tag.valores) },
+        { tipo: "multi", chave: "bneq", rotulo: "Equipamento", valor: sel.equipamento.valores, opcoes: f26.opcoes(todas, (x) => x.equipamento, sel.equipamento.valores) },
       ]} />
       <div className="grid gap-2 md:grid-cols-3">
         <Controles controles={[{ tipo: "busca", chave: "bntagq", valor: sel.tag.busca, placeholder: "TAG contém…" }]} />

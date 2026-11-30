@@ -121,3 +121,17 @@ describe("Indicadores F26 · Backlog de notas", () => {
     expect(f26.opcoes(ls, (l) => l.tag)).toEqual([{ valor: f26.VAZIO, n: 2 }, { valor: "TAG-01", n: 2 }]);
   });
 });
+
+describe("filtros com texto livre do SAP (revisão do Opus)", () => {
+  it("valor com vírgula vai e volta inteiro pelo endereço (separador |)", async () => {
+    const { lista } = await import("@/app/(app)/planos/_comum/params");
+    expect(lista({ k: "BOMBA, RECALQUE|MOTOR X" }, "k")).toEqual(["BOMBA, RECALQUE", "MOTOR X"]);
+    expect(lista({ k: "C1,C2" }, "k")).toEqual(["C1", "C2"]);
+  });
+  it("opções limitadas às mais frequentes, sem perder as escolhidas", async () => {
+    const { opcoes } = await import("@/lib/indicadoresF26/regras");
+    const xs = ["A", "A", "B", "C"].map((v) => ({ v }));
+    expect(opcoes(xs, (x) => x.v, [], 1).map((o) => o.valor)).toEqual(["A"]);
+    expect(opcoes(xs, (x) => x.v, ["C"], 1).map((o) => o.valor)).toEqual(["A", "C"]);
+  });
+});

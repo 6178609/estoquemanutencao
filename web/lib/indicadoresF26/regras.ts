@@ -44,10 +44,13 @@ function passa(valor: string, f: FiltroTexto | undefined): boolean {
 }
 
 /** Opções de um filtro: valores distintos com a contagem, mais frequentes primeiro. */
-export function opcoes<T>(xs: T[], campo: (x: T) => string): { valor: string; n: number }[] {
+/** Opções de um filtro: as `max` mais frequentes, mais as já escolhidas (o resto se acha pela busca de texto). */
+export function opcoes<T>(xs: T[], campo: (x: T) => string, escolhidas: string[] = [], max = 300): { valor: string; n: number }[] {
   const m = new Map<string, number>();
   for (const x of xs) { const v = rot(campo(x)); m.set(v, (m.get(v) ?? 0) + 1); }
-  return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([valor, n]) => ({ valor, n }));
+  const todas = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([valor, n]) => ({ valor, n }));
+  const fica = new Set(escolhidas);
+  return todas.filter((o, i) => i < max || fica.has(o.valor));
 }
 
 export const taxa = (n: number, d: number): number | null => (d ? n / d : null);
