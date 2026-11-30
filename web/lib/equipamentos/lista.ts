@@ -60,6 +60,21 @@ export function lerFiltroLista(p: Params): FiltroLista {
 /** Texto de busca: código, denominação, TAG, nº de inventário (e local de instalação). */
 const textoBusca = (e: EquipLista) => normalizarBusca([e.equipamento, e.denominacao, e.campo, e.inventario, e.local].join(" "));
 
+/**
+ * Cada termo casa com o COMEÇO de uma palavra do texto (não no meio): "PAN STONE 14" não acha "PAN STONE 05" só porque o
+ * código 41011404 tem "14" no meio. Código numérico com 5 dígitos ou mais também casa no meio (parte do código do SAP).
+ */
+export function casaTermos(texto: string, termos: string[]): boolean {
+  const palavrasTexto = texto.split(/[^0-9A-Z]+/i).filter(Boolean);
+  return termos.every((t) => {
+    const partes = t.split(/[^0-9A-Z]+/i).filter(Boolean);
+    if (!partes.length) return true;
+    if (partes.length > 1) return texto.includes(t) || partes.every((p) => casaTermos(texto, [p]));
+    const p = partes[0];
+    return palavrasTexto.some((w) => w.startsWith(p)) || (/^\d{5,}$/.test(p) && palavrasTexto.some((w) => w.includes(p)));
+  });
+}
+
 export function filtrarLista<T extends EquipLista>(eqs: T[], f: FiltroLista, arv?: Arvore): T[] {
   const termos = normalizarBusca(f.q).split(/\s+/).filter(Boolean);
   return eqs.filter((e) => {
@@ -70,7 +85,7 @@ export function filtrarLista<T extends EquipLista>(eqs: T[], f: FiltroLista, arv
     if (f.sis.length) { const st = palavras(e.statusSistema); if (!f.sis.some((s) => st.includes(s))) return false; }
     if (f.usu.length) { const st = palavras(e.statusUsuario); if (!f.usu.some((s) => st.includes(s))) return false; }
     if (f.nivel && arv) { const n = nivelDe(arv, e.equipamento); if (n !== f.nivel) return false; }
-    if (termos.length) { const hay = textoBusca(e); if (!termos.every((t) => hay.includes(t))) return false; }
+    if (termos.length && !casaTermos(textoBusca(e), termos)) return false;
     return true;
   });
 }
