@@ -11,6 +11,8 @@ import { CONTEXTO, LIMITES_POSICAO, PASSO, type Posicao, type Predio } from "@/l
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
 import type { AreaResumo } from "@/lib/planta3d/regras";
 
+import { limparDetalhes } from "./Painel";
+
 /**
  * "Editar planta" (só editores, fora da demonstração): o plano visto de cima. Arraste uma ilha ou um prédio para mover
  * (o prédio leva as ilhas dele), puxe o canto para redimensionar (encaixe na grade de 1 m), gire 90°, troque o nome do prédio
@@ -116,6 +118,7 @@ export function Editor({ predios: predios0, ilhas: ilhas0, areas, aoSair }: { pr
       const r = await fetch("/api/planta_3d", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro || "Não foi possível gravar.");
+      limparDetalhes();
       router.refresh();
       aoSair();
     } catch (e) {

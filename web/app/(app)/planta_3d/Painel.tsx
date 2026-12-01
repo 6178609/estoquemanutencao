@@ -35,6 +35,10 @@ function carregarDetalhe(area: string, dias: number): Promise<DetalheCompleto> {
   while (memoria.size > MAX_MEMORIA) memoria.delete(memoria.keys().next().value!);
   return p;
 }
+/** Esquece os detalhes guardados (depois de salvar/restaurar a planta ou de dados novos). */
+export function limparDetalhes() {
+  memoria.clear();
+}
 /** Pede o detalhe antes do clique (mouse parado sobre a área ou foco no botão). */
 export function adiantarDetalhe(area: string, dias: number) {
   carregarDetalhe(area, dias).catch(() => {});

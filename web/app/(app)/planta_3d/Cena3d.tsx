@@ -69,6 +69,9 @@ function noMundo(cx: number, cz: number, lx: number, lz: number, graus: number):
 }
 
 export function Cena3d(props: Props) {
+  // geometrias do módulo (cubo e pino) são liberadas ao desmontar: o three as reenvia ao próximo renderizador
+  // (sem isso, cada troca 2D/3D ou editor prendia nelas uma referência ao renderizador antigo)
+  useEffect(() => () => { CUBO.dispose(); for (const g of Object.values(GEO_PINO)) g.dispose(); }, []);
   const [sobre, setSobre] = useState<string | null>(null);
   const mapa = useRef(new Map<string, HTMLDivElement | null>());
   const camada = useRef<HTMLDivElement>(null);
