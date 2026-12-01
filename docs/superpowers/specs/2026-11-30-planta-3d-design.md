@@ -54,3 +54,12 @@ confiabilidade, custos e estoque.
    com planta 3D + cartões + painel + versão 2D, testes.
 2. Rodapé: acompanhamento e abas Ordens/Quebras/Peças.
 3. Edição das posições (cadastro `planta_3d.json`, rota/ação, auditoria) + e2e.
+
+## Adendo (01/12/2026): imagem de satélite
+
+Pedido do usuário: "a planta mais fidedigna, o mais real possível". Decisão: o chão da cena 3D vira a imagem Esri World Imagery
+(ArcGIS Location Platform; o Google não tem 3D fotorrealista em Santa Rita), com os prédios em 3D por cima na altura real e
+paredes translúcidas. A chave (`ARCGIS_API_KEY`) fica só na Vercel; os tiles passam pela rota `/api/planta_3d/satelite`
+(host fixo, só a área da fábrica, z 15–19). Georreferência (`GEO_REF` em `lib/planta3d/layout.ts`, contas em `lib/planta3d/geo.ts`)
+ajustável em "Editar planta" → "Alinhar ao satélite" (`geo:ref` no `planta_3d.json`). Sem chave, na demonstração ou se a imagem
+falhar: a maquete de sempre. Atribuição "Imagem: Esri, Maxar, Earthstar Geographics" sempre visível com a imagem.

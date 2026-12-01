@@ -178,6 +178,17 @@
   e escondidos ao girar; vista geral enquadra a fábrica inteira pelos cantos projetados (e o prédio escolhido ao trocar); detalhe
   adiantado com o mouse parado sobre a área (memória de 1 min no cliente). Testes `testes/planta3dCache.test.ts` (cache e limites com a
   fábrica fictícia do tamanho real de `testes/plantaGrande.ts`: resumo < 1,5 s, detalhe < 300 ms).
+- **Satélite (pedido do usuário, 01/12/2026):** chão da cena 3D com a imagem Esri World Imagery (ArcGIS Location Platform), botão
+  "Satélite / Maquete" (lembrado no navegador, `planta3d:fundo`) e a atribuição "Imagem: Esri, Maxar, Earthstar Geographics" sempre
+  visível. Tiles só pela rota `GET /api/planta_3d/satelite?z=&x=&y=` (aba `planta_3d`, fora da demonstração; host fixo
+  `ibasemaps-api.arcgis.com`, z 15–19 dentro da CAIXA de ~1,2 km em volta da fábrica, 8 s, 1 MB, só JPEG/PNG, cache privado de 7 dias
+  e LRU de 400 tiles no servidor; `lib/planta3d/satelite.ts`). Chave só na Vercel (`ARCGIS_API_KEY`; passo a passo em
+  `docs/liberacoes.md`); sem ela, 404 e a cena fica na maquete. Duas camadas por textura única (`ChaoSatelite.tsx`): entorno z16 (≤ 9
+  tiles) e detalhe z18 (terreno + 60 m, ~9–16 tiles). Com satélite: sem cerca/vias/árvores/piso desenhados, prédios na altura real
+  (`altura` em `PREDIOS_CONFIG`: galpões 12 m, almox 10, anexos 4–5) em paredes translúcidas. Georreferência em `lib/planta3d/geo.ts`
+  (Web Mercator ↔ metros) + `GEO_REF` em `layout.ts`; "Editar planta" → "Alinhar ao satélite" (arrastar/escala/rotação, imagem por
+  baixo do plano) grava `geo:ref` no `planta_3d.json` (`validarGeoRef`: origem ≤ 400 m do centro, escala 0,5–2, rotação ±180°; "Salvar"
+  sem geo e "Restaurar grade" não apagam). Testes `testes/planta3dSatelite.test.ts`.
 - "Editar planta": só `podeEditar` fora de Terceiro/Manutentor e fora da demonstração; plano visto de cima (arrastar, redimensionar, girar,
   setas), associação Localização/palavras → prédio; grava `planta_3d.json` inteiro (ilhas pelo nome da área, prédios `galpao:<chave>`,
   `oculto` para tirar um da configuração), validado no servidor (`itensParaGravar`), auditoria `planta_3d_layout`/`planta_3d_restaurar`.
