@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { MapPin } from "lucide-react";
+import { memo, useMemo } from "react";
 
 import { inteiro } from "@/lib/formato";
 import { PREFIXO_GRUPO, SEM_PREDIO } from "@/lib/planta3d/layout";
@@ -12,14 +13,19 @@ import { type AreaResumo, ROTULO_SITUACAO } from "@/lib/planta3d/regras";
  * Planta 2D (celular, navegador sem WebGL ou "reduzir movimento"): um bloco por prédio (e o "sem prédio definido") com as áreas em grade, cada uma na
  * cor do semáforo (com o nome da situação escrito, nunca só a cor) e o pino nas que quebraram nos últimos 7 dias.
  */
-export function Planta2d({ areas, grupos, nomes, pontos, selecionada, aoSelecionar }: { areas: AreaResumo[]; grupos: string[]; nomes: Map<string, string>;
+export const Planta2d = memo(function Planta2d({ areas, grupos, nomes, pontos, selecionada, aoSelecionar, aoPassar }: { areas: AreaResumo[]; grupos: string[]; nomes: Map<string, string>;
   /** prédios-ponto ("Outros"): o bloco ganha o botão de ver as áreas juntas */ pontos: Set<string>;
-  selecionada: string | null; aoSelecionar: (area: string) => void }) {
-  const ordem = [...grupos, ...[...new Set(areas.map((a) => a.predio))].filter((g) => !grupos.includes(g))];
+  selecionada: string | null; aoSelecionar: (area: string) => void;
+  /** mouse/foco numa área: adianta o detalhe */ aoPassar?: (area: string | null) => void }) {
+  // áreas agrupadas por prédio numa passada (antes: um filtro da lista inteira por prédio a cada desenho)
+  const blocos = useMemo(() => {
+    const por = new Map<string, AreaResumo[]>();
+    for (const a of areas) (por.get(a.predio) ?? por.set(a.predio, []).get(a.predio)!).push(a);
+    return [...grupos, ...[...por.keys()].filter((g) => !grupos.includes(g))].map((g) => [g, por.get(g) ?? []] as const);
+  }, [areas, grupos]);
   return (
     <div className="min-w-0 space-y-3" aria-label="Planta 2D">
-      {ordem.map((g) => {
-        const lista = areas.filter((a) => a.predio === g);
+      {blocos.map(([g, lista]) => {
         if (!lista.length) return null;
         return (
           <section key={g} className="rounded-cartao border border-borda bg-superficie p-3 shadow-[var(--sombra-1)]" aria-labelledby={`grupo-${g.replace(/\W+/g, "-")}`}>
@@ -40,6 +46,7 @@ export function Planta2d({ areas, grupos, nomes, pontos, selecionada, aoSelecion
                 return (
                   <li key={a.nome} className="min-w-0">
                     <button type="button" onClick={() => aoSelecionar(a.nome)} aria-pressed={sel}
+                      onPointerEnter={() => aoPassar?.(a.nome)} onPointerLeave={() => aoPassar?.(null)} onFocus={() => aoPassar?.(a.nome)}
                       className={clsx("relative flex min-h-[92px] w-full min-w-0 flex-col items-start gap-1 rounded-xl border-2 px-3 py-2 text-left transition hover:-translate-y-px enabled:active:scale-[.98]",
                         sel && "ring-[3px] ring-[var(--foco)]")}
                       style={{ background: c.fundo, borderColor: c.forte }}>
@@ -61,4 +68,4 @@ export function Planta2d({ areas, grupos, nomes, pontos, selecionada, aoSelecion
       {!areas.length && <p className="rounded-cartao border border-borda bg-superficie p-4 text-[13.5px] text-texto-3">Nenhuma área com equipamento, ordem ou quebra.</p>}
     </div>
   );
-}
+});
