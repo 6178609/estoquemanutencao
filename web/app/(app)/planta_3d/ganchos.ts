@@ -42,3 +42,25 @@ function useConsulta(consulta: string, servidor: boolean): boolean {
 export const useMovimentoReduzido = () => useConsulta("(prefers-reduced-motion: reduce)", false);
 /** Tela de computador/tablet deitado (a planta 3D); abaixo disso, a planta 2D. */
 export const useTelaLarga = () => useConsulta("(min-width: 768px)", true);
+
+/** Fundo da planta 3D lembrado no navegador ("satelite" ou "maquete"); sem armazenamento (aba privada etc.), fica o padrão. */
+const CHAVE_FUNDO = "planta3d:fundo";
+const ouvintesFundo = new Set<() => void>();
+let fundoNaMemoria: Fundo | null = null;
+export type Fundo = "satelite" | "maquete";
+export function useFundo(padrao: Fundo): [Fundo, (f: Fundo) => void] {
+  const atual = useSyncExternalStore(
+    (avisar) => { ouvintesFundo.add(avisar); return () => { ouvintesFundo.delete(avisar); }; },
+    () => {
+      try { const v = window.localStorage.getItem(CHAVE_FUNDO); if (v === "satelite" || v === "maquete") return v; } catch { /* sem armazenamento */ }
+      return fundoNaMemoria ?? padrao;
+    },
+    () => padrao,
+  );
+  const mudar = (f: Fundo) => {
+    fundoNaMemoria = f;
+    try { window.localStorage.setItem(CHAVE_FUNDO, f); } catch { /* sem armazenamento: vale só nesta visita */ }
+    ouvintesFundo.forEach((a) => a());
+  };
+  return [atual, mudar];
+}

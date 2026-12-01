@@ -4,6 +4,10 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Planta 3D com satélite (01/12):** chão de satélite (Esri World Imagery), prédios na altura real e "Alinhar ao satélite" no editor.
+  Falta o usuário criar a chave `ARCGIS_API_KEY` (passo 4b de `docs/liberacoes.md`), fazer o redeploy e alinhar o desenho sobre a
+  foto (Editar planta → Alinhar ao satélite); só então conferir em produção a imagem, a escala e a posição dos prédios.
+
 - **Custo dos materiais (26/11):** base nova em Fontes de dados (preço médio do SAP); preço e valor no Estoque, UBM e Machine Ledger só para quem vê a aba Custos. Reenviar a planilha quando os preços mudarem (aviso de desatualizada após 35 dias).
 
 - **Machine Ledger — operações e IA06 (publicado em 23/11)**

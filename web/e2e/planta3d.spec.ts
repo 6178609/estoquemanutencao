@@ -23,6 +23,11 @@ test("Planta 3D: área no 2D e no 3D abre o painel e o rodapé", async ({ page }
   // espera a planta decidir entre 3D e 2D (o three.js carrega depois da página)
   await expect(page.locator("canvas").or(page.getByLabel("Planta 2D")).first()).toBeVisible({ timeout: 20_000 });
   if (await page.locator("canvas").count()) {
+    // Satélite / Maquete: aparece no 3D; na demonstração (fábrica fictícia, visitante anônimo) fica desligado e diz por quê
+    const fundo = page.getByRole("button", { name: /^(Satélite|Maquete)/ });
+    await expect(fundo).toBeVisible();
+    await expect(fundo).toBeDisabled();
+    await expect(fundo).toHaveAttribute("title", /demonstração/);
     await lista.getByRole("button", { name: /^PRENSAS/ }).evaluate((b: HTMLButtonElement) => b.click());
     await painelAbriu(page, "PRENSAS");
     await page.keyboard.press("Escape");
@@ -55,4 +60,11 @@ test("Planta 3D no celular (390 px): planta 2D, painel abre e nada de rolagem la
   const largura = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(largura).toBeLessThanOrEqual(390);
   expect(erros).toEqual([]);
+});
+
+test("Planta 3D: a rota de satélite recusa a demonstração e tile fora da fábrica", async ({ page }) => {
+  await entrarNaDemo(page);
+  const r = await page.request.get("/api/planta_3d/satelite?z=18&x=1&y=1");
+  expect(r.status()).toBe(403);
+  expect(JSON.stringify(await r.json())).toMatch(/demonstração/);
 });

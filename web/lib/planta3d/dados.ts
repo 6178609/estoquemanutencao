@@ -13,7 +13,10 @@ import { lerArmarios } from "../ubm/dados";
 import { bases, type Bases } from "../wcm/dados";
 import { quebras as quebrasDoSite, type Dados } from "../wcm/indicadores";
 import { fabricaDemo, pecasDemo } from "./demo";
-import { aplicarSalvos, itensParaGravar, montarLayout, predioDaArea, prediosFinais, PREFIXO_GALPAO, PREFIXO_GRUPO, SEM_PREDIO } from "./layout";
+import { validarGeoRef } from "./geo";
+import {
+  aplicarSalvos, CHAVE_GEO, geoRefFinal, itensParaGravar, montarLayout, predioDaArea, prediosFinais, PREFIXO_GALPAO, PREFIXO_GEO, PREFIXO_GRUPO, salvosDasIlhas, SEM_PREDIO,
+} from "./layout";
 import {
   type Agregado, type BasePecas, buscarAtivos, detalhar, indexar, resumir, rodapeDaArea, type DetalheArea, type EntradaPlanta, type QuebraPlanta, type ResumoPlanta,
   type Rodape,
@@ -93,8 +96,8 @@ export async function resumo(dias: number, verValores: boolean, salvos: Record<s
 function calcularResumo(m: Montada, dias: number, verValores: boolean, salvos: Record<string, unknown> | null) {
   const predios = prediosFinais(salvos);
   const r: ResumoPlanta = resumir(m.entrada, dias, verValores, m.ix, (area, galpao) => predioDaArea(area, galpao, predios) ?? SEM_PREDIO, SEM_PREDIO);
-  const l = aplicarSalvos(montarLayout(r.areas, predios), salvos ? Object.fromEntries(Object.entries(salvos).filter(([k]) => !k.startsWith(PREFIXO_GALPAO))) : null);
-  return { ...r, predios: l.predios, ilhas: l.ilhas, atualizado: m.atualizado };
+  const l = aplicarSalvos(montarLayout(r.areas, predios), salvosDasIlhas(salvos));
+  return { ...r, predios: l.predios, ilhas: l.ilhas, geo: geoRefFinal(salvos), atualizado: m.atualizado };
 }
 
 /**
@@ -163,17 +166,23 @@ function exigirEdicao(u: Quem) {
   if (!podeEditarPlanta(u)) throw new FonteErro(u.demo ? "Na demonstração a planta não é gravada." : "Só editores (fora de Terceiro e Manutentor) alteram a planta.");
 }
 
-/** Grava o layout inteiro que veio do editor (o que não veio sai do cadastro). Validado aqui, no servidor. */
-export async function salvarLayout(u: Quem, ilhas: unknown, predios: unknown): Promise<{ ilhas: number; predios: number }> {
+/**
+ * Grava o layout inteiro que veio do editor (o que não veio sai do cadastro). Validado aqui, no servidor. `geo` (opcional) é o
+ * alinhamento ao satélite (chave `geo:ref`); sem ele, o alinhamento gravado fica como está.
+ */
+export async function salvarLayout(u: Quem, ilhas: unknown, predios: unknown, geo?: unknown): Promise<{ ilhas: number; predios: number }> {
   exigirEdicao(u);
   const r = itensParaGravar(ilhas, predios);
   if (!r.itens) throw new FonteErro(r.erro);
+  const g = geo === undefined || geo === null ? null : validarGeoRef(geo);
+  if (geo != null && !g) throw new FonteErro("Alinhamento ao satélite inválido (origem até 400 m do centro, escala de 0,5 a 2, rotação até 180°).");
   const atual = await lerCadastro(ARQ, { fresco: true }).catch(() => ({} as Record<string, unknown>));
-  const lote: Record<string, Record<string, unknown> | null> = { ...r.itens };
-  for (const k of Object.keys(atual)) if (!(k in lote)) lote[k] = null;
+  const lote: Record<string, Record<string, unknown> | null> = { ...r.itens, ...(g ? { [CHAVE_GEO]: { ...g } } : {}) };
+  // a georreferência só muda quando vem no envio (nunca é apagada por um "Salvar" sem ela)
+  for (const k of Object.keys(atual)) if (!(k in lote) && !k.startsWith(PREFIXO_GEO)) lote[k] = null;
   await gravarCadastroLote(ARQ, lote, u.nome || u.login);
   const n = { ilhas: (ilhas as unknown[]).length, predios: (predios as unknown[]).length };
-  registrar(u.login, "planta_3d_layout", ARQ, n);
+  registrar(u.login, "planta_3d_layout", ARQ, { ...n, ...(g ? { geo: g } : {}) });
   return n;
 }
 
@@ -181,7 +190,7 @@ export async function salvarLayout(u: Quem, ilhas: unknown, predios: unknown): P
 export async function restaurarGrade(u: Quem): Promise<number> {
   exigirEdicao(u);
   const atual = await lerCadastro(ARQ, { fresco: true }).catch(() => ({} as Record<string, unknown>));
-  const lote = Object.fromEntries(Object.keys(atual).filter((k) => !k.startsWith(PREFIXO_GALPAO)).map((k) => [k, null]));
+  const lote = Object.fromEntries(Object.keys(atual).filter((k) => !k.startsWith(PREFIXO_GALPAO) && !k.startsWith(PREFIXO_GEO)).map((k) => [k, null]));
   if (Object.keys(lote).length) await gravarCadastroLote(ARQ, lote, u.nome || u.login);
   registrar(u.login, "planta_3d_restaurar", ARQ, { ilhas: Object.keys(lote).length });
   return Object.keys(lote).length;
