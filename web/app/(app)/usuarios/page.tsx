@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BOTAO_SECUNDARIO, Cabecalho, Pagina, Selo } from "@/components/ui";
-import { ehAdmin, FUNCOES, PERFIS, veInteira } from "@/lib/auth/acesso";
+import { ehAdmin, FUNCOES, funcaoValida, PERFIS, veInteira } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
 import { solicitacoes } from "@/lib/auth/solicitacoes";
 import { adminsAtivos, usuarios } from "@/lib/auth/usuarios";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 function descrever(u: Pessoa): string {
   if (Array.isArray(u.abas)) return `${u.abas.filter((a) => TODAS.includes(String(a))).length} aba(s) escolhida(s)`;
   if (u.funcao === "lider" || u.funcao === "analista") return "Todas";
-  if (u.funcao && u.funcao in FUNCOES) return "Padrão: Estoque e Suporte";
+  if (u.funcao && funcaoValida(u.funcao)) return "Padrão: Estoque e Suporte";
   return u.perfil === "admin" ? "Todas" : "Padrão: Estoque e Suporte";
 }
 
@@ -51,7 +51,7 @@ export default async function Usuarios(props: { searchParams: Promise<{ primeiro
     equipe: lista && lista.length ? naEquipe.get(login.replace(/^0+/, "")) ?? null : undefined,
     status: p.status || "pendente", decididoPor: p.decidido_por || "", decididoEm: quando(p.decidido_em), motivoRecusa: p.motivo_recusa || "",
   })).sort((a, b) => a.login.localeCompare(b.login));
-  const semFuncao = pessoas.filter((p) => !(p.funcao in FUNCOES) && p.ativo).map((p) => p.login);
+  const semFuncao = pessoas.filter((p) => !funcaoValida(p.funcao) && p.ativo).map((p) => p.login);
   const foraNp = pessoas.filter((p) => validarLogin(p.login)).map((p) => p.login);
   const abas = GRUPOS.flatMap((g) => g.abas.map((a) => ({ id: a.id, titulo: `${g.titulo} › ${a.titulo}` })));
   const matriz = GRUPOS.flatMap((g) => g.abas.map((a) => ({

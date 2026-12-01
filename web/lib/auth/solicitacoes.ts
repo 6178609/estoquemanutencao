@@ -2,7 +2,7 @@ import "server-only";
 
 import { gravarCadastroLote, lerCadastro } from "../dados/cadastros";
 import { fonte } from "../dados/fonte";
-import { erroAdminSoEstoque, FUNCOES, FUNCOES_SO_ESTOQUE, idPagina, PERFIS } from "./acesso";
+import { erroAdminSoEstoque, FUNCOES_SO_ESTOQUE, funcaoValida, idPagina, perfilValido } from "./acesso";
 import { gerarHash, normalizarLogin, validarLogin, validarSenha } from "./senha";
 import { usuarios } from "./usuarios";
 
@@ -71,7 +71,7 @@ export async function solicitar(d: { nome: string; login: string; senha: string;
     return "Já existe um pedido seu aguardando aprovação. Aguarde o PCM aprovar.";
   if (Object.keys(pend).length >= MAX_PENDENTES) return "Há muitos pedidos aguardando aprovação. Fale direto com o PCM.";
   await gravarCadastroLote(ARQ_SOLICITACOES, { [login]: {
-    nome, funcao: d.funcao in FUNCOES ? d.funcao : "", motivo: d.motivo.trim().slice(0, 300), status: "pendente",
+    nome, funcao: funcaoValida(d.funcao) ? d.funcao : "", motivo: d.motivo.trim().slice(0, 300), status: "pendente",
     criado_em: agoraIso(), ...(await gerarHash(d.senha)) } }, "pedido de acesso");
   recentes.set(origem, Date.now());
   return "";
@@ -91,7 +91,7 @@ export async function aprovar(login: string, funcao: string, perfil: string, aba
   if (!ped) return "Esse pedido não está mais pendente (outro administrador já decidiu?).";
   const jaTem = jaTemUsuario(login, ped.nome || "", await usuarios());
   if (jaTem) return `Esta pessoa já tem usuário (mesmo Número Pessoal ou mesmo nome): recuse o pedido. ${jaTem.split(":")[0]}.`;
-  if (!(funcao in FUNCOES) || !(perfil in PERFIS)) return "Escolha a função e o perfil.";
+  if (!funcaoValida(funcao) || !perfilValido(perfil)) return "Escolha a função e o perfil.";
   if (FUNCOES_SO_ESTOQUE.has(funcao) && perfil === "admin") return erroAdminSoEstoque(funcao);
   if (!ped.sal || !ped.senha_hash) return "O pedido está sem a senha; peça para a pessoa solicitar de novo.";
   await gravarCadastroLote("usuarios.json", { [login]: {

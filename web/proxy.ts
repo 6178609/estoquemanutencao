@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { COOKIE_ATIVO, COOKIE_SESSAO, expirou, MOTIVO, VALIDADE_S } from "./lib/auth/inatividade";
+import { origemRecusada } from "./lib/auth/origem";
 import { CABECALHO_CAMINHO, caminhoDeVolta, PARAM_VOLTA } from "./lib/auth/volta";
 
 /** "&volta=<caminho>" para a entrada voltar à página pedida (só GET e caminho interno). */
@@ -22,6 +23,10 @@ function seguir(req: NextRequest) {
  * O navegador também sai sozinho no limite (components/Inatividade.tsx), com aviso antes.
  */
 export function proxy(req: NextRequest) {
+  // CSRF: gravação em /api só vinda do próprio site (lib/auth/origem.ts)
+  if (origemRecusada({ metodo: req.method, caminho: req.nextUrl.pathname, origin: req.headers.get("origin"),
+    secFetchSite: req.headers.get("sec-fetch-site"), propria: req.nextUrl.origin }))
+    return NextResponse.json({ erro: "Origem não permitida." }, { status: 403 });
   if (!req.cookies.get(COOKIE_SESSAO)?.value) return seguir(req);
   const agora = Date.now();
   if (expirou(Number(req.cookies.get(COOKIE_ATIVO)?.value), agora)) {

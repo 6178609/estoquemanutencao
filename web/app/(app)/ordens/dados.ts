@@ -83,7 +83,7 @@ const ESSENCIAIS = COLUNAS.slice(0, 20).map((c) => c.chave);
 const POR_CHAVE = Object.fromEntries(COLUNAS.map((c) => [c.chave, c]));
 
 export function colunasEscolhidas(p: Params): { colunas: Coluna[]; escolhidas: boolean } {
-  const sel = lista(p.cols).filter((k) => k in POR_CHAVE);
+  const sel = lista(p.cols).filter((k) => Object.hasOwn(POR_CHAVE, k));
   return sel.length ? { colunas: COLUNAS.filter((c) => sel.includes(c.chave)).map((c) => ({ ...c, celular: true })), escolhidas: true }
     : { colunas: COLUNAS.filter((c) => ESSENCIAIS.includes(c.chave)), escolhidas: false };
 }
@@ -120,7 +120,7 @@ export function opcoesFiltro(base: OrdemEnriquecida[]) {
 /** Ordenação da tabela: padrão = mais recentes primeiro (data da ordem). */
 export function ordenarOrdens(xs: OrdemEnriquecida[], p: Params): { lista: OrdemEnriquecida[]; ord?: string; desc: boolean } {
   const ord = um(p.ord);
-  if (ord && ord in POR_CHAVE) {
+  if (ord && Object.hasOwn(POR_CHAVE, ord)) {
     const desc = um(p.dir) === "desc";
     return { lista: ordenar(xs, (o) => (o as unknown as Linha)[ord], desc), ord, desc };
   }

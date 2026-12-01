@@ -6,7 +6,7 @@ import { useActionState, useEffect, useState } from "react";
 
 import { Campo, Mensagem, Seletor } from "@/components/Campos";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Cartao } from "@/components/ui";
-import { abasPadrao } from "@/lib/auth/acesso";
+import { abasPadrao, funcaoValida, perfilValido } from "@/lib/auth/acesso";
 import { acaoAprovar, acaoCriarUsuario, acaoEditarUsuario, acaoExcluirUsuario, acaoRecusar, type EstadoUsuario } from "./acoes";
 
 export interface Pessoa {
@@ -144,7 +144,7 @@ function Solicitacoes({ pedidos, abas }: { pedidos: PedidoAcesso[]; abas: Aba[] 
               <input type="hidden" name="alvo" value={d.login} />
               <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
                 <Seletor rotulo="Função" name="funcao" opcoes={FUNCOES} vazio="Escolha a função" required
-                  defaultValue={d.funcao in FUNCOES ? d.funcao : ""} dica="Já vem a que a pessoa informou; ajuste se precisar." />
+                  defaultValue={funcaoValida(d.funcao) ? d.funcao : ""} dica="Já vem a que a pessoa informou; ajuste se precisar." />
                 <Seletor rotulo="Perfil" name="perfil" opcoes={PERFIS} defaultValue="leitor"
                   dica="Editor altera cadastros; Administrador também gerencia usuários." />
               </div>
@@ -216,9 +216,9 @@ function EditarUsuario({ pessoas, eu, abas }: { pessoas: Pessoa[]; eu: string; a
           <Campo rotulo="Número Pessoal (NP)" name="novo_login" defaultValue={d.login} required autoComplete="off" spellCheck={false}
             dica="Mudar aqui troca o login (a senha continua a mesma)." />
           <Campo rotulo="Nome" name="nome" defaultValue={d.nome} />
-          <Seletor rotulo="Função" name="funcao" opcoes={FUNCOES} vazio="Escolha a função" defaultValue={d.funcao in FUNCOES ? d.funcao : ""}
+          <Seletor rotulo="Função" name="funcao" opcoes={FUNCOES} vazio="Escolha a função" defaultValue={funcaoValida(d.funcao) ? d.funcao : ""}
             onChange={(e) => setFuncaoEscolhida({ chave: chaveForm, valor: e.target.value })} />
-          <Seletor rotulo="Perfil" name="perfil" opcoes={PERFIS} defaultValue={d.perfil in PERFIS ? d.perfil : "leitor"} disabled={d.unicoAdmin} />
+          <Seletor rotulo="Perfil" name="perfil" opcoes={PERFIS} defaultValue={perfilValido(d.perfil) ? d.perfil : "leitor"} disabled={d.unicoAdmin} />
         </div>
         {d.unicoAdmin && <input type="hidden" name="perfil" value={d.perfil} />}
         <label className="flex items-center gap-2 text-[14px] text-texto-2">

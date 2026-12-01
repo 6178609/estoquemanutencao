@@ -3,6 +3,7 @@ import * as ativos from "@/lib/wcm/ativos";
 import type { LinhaAtivo } from "@/lib/wcm/ativos";
 import type { Equipamento, Nota, Ordem } from "@/lib/wcm/preparo";
 import { paraData, partes, type Dia } from "@/lib/wcm/util";
+import { celulaSegura } from "@/lib/exportacao/csv";
 
 /**
  * Regras puras da aba Equipamentos: filtros do inventário e
@@ -46,8 +47,8 @@ export function csv(colunas: string[], linhas: unknown[][]): string {
     else if (typeof v === "number") s = String(Math.round(v * 100) / 100).replace(".", ",");
     else if (typeof v === "boolean") s = v ? "Sim" : "Não";
     else s = String(v);
-    // fórmula injetada (=, +, -, @ no começo) vira texto
-    if (/^[=+\-@]/.test(s) && typeof v !== "number") s = `'${s}`;
+    // fórmula injetada (=, +, -, @, tab no começo) vira texto
+    if (typeof v !== "number") s = celulaSegura(s);
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return "﻿" + [colunas, ...linhas].map((l) => l.map(cel).join(";")).join("\r\n");

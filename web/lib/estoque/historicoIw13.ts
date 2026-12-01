@@ -11,6 +11,7 @@
  *   ordens = ordens distintas com retirada nos 12 meses.
  */
 import type { Dia } from "../wcm/util";
+import { celulaSegura } from "../exportacao/csv";
 
 export const MESES_HISTORICO = 12;
 /** Linhas da tabela por página ("ver mais" mostra mais tantas). */
@@ -145,7 +146,7 @@ export function totalValor(linhas: LinhaHistorico[]): number | null {
 
 /** CSV (separador ;, vírgula decimal, BOM no navegador) do histórico do material; a coluna Valor só com `comValor`. */
 export function csvHistorico(material: string, linhas: LinhaHistorico[], comValor: boolean): string {
-  const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const esc = (v: unknown) => `"${celulaSegura(String(v ?? "")).replaceAll('"', '""')}"`;
   const num = (v: number | null | undefined) => (v == null ? "" : String(v).replace(".", ","));
   const br = (d: string) => (d ? d.split("-").reverse().join("/") : "");
   const cab = ["Material", "Data", "Ordem", "Tipo", "Texto da ordem", "Equipamento", "Denominação", "Quantidade", "UM", "Movimento",

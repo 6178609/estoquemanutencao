@@ -56,7 +56,9 @@ export async function POST(req: NextRequest) {
       secure: process.env.NODE_ENV === "production" });
     return resp;
   } catch (e) {
-    const status = e instanceof FonteErro ? 409 : 500;
-    return NextResponse.json({ erro: (e as Error).message }, { status });
+    // só a mensagem da fonte de dados (já pensada para a tela) sai; erro interno fica no log
+    if (e instanceof FonteErro) return NextResponse.json({ erro: e.message }, { status: 409 });
+    console.error("envio de base:", e);
+    return NextResponse.json({ erro: "Não foi possível receber a parte agora; tente de novo." }, { status: 500 });
   }
 }
