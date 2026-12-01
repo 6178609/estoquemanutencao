@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Selo } from "@/components/ui";
 import { brl, inteiro, numero } from "@/lib/formato";
 import type { AreaResumo, DetalheArea, Rodape } from "@/lib/planta3d/regras";
-import { ROTULO_SITUACAO } from "@/lib/planta3d/regras";
+import { MAX_EQUIP_DETALHE, ROTULO_SITUACAO } from "@/lib/planta3d/regras";
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
 
 export type DetalheCompleto = DetalheArea & { rodape: Rodape };
@@ -97,8 +97,14 @@ export function Painel({ area, nome, estado, verValores, dias, flutuante, aoFech
           </ul>
           {d && d.equipamentos.length > MAX_EQUIP && (
             <button type="button" className="mt-1 min-h-9 text-[12.5px] font-medium text-acao" onClick={() => setTodos((v) => !v)}>
-              {todos ? "Mostrar menos" : `Ver os ${inteiro(d.equipamentos.length)} equipamentos`}
+              {todos ? "Mostrar menos" : `Ver ${d.numeros.equipamentos > d.equipamentos.length ? "os primeiros " : "os "}${inteiro(d.equipamentos.length)} equipamentos`}
             </button>
+          )}
+          {todos && d && d.numeros.equipamentos > d.equipamentos.length && (
+            <p className="mt-1 text-[12px] text-texto-3">
+              Mostrando {inteiro(MAX_EQUIP_DETALHE)} de {inteiro(d.numeros.equipamentos)} (classe A primeiro); a lista completa está na aba{" "}
+              <Link prefetch={false} href="/equipamentos" className="text-acao underline-offset-2 hover:underline">Equipamentos</Link>.
+            </p>
           )}
         </section>
 

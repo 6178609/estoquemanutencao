@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { registrar } from "../auditoria";
 import { podeEditar, podeVer, soEstoque, type Usuario } from "../auth/acesso";
 import { estoque } from "../dados/bases";
@@ -25,7 +27,26 @@ import {
  */
 
 interface Montada { entrada: EntradaPlanta; ix: ReturnType<typeof indexar>; atualizado: string | null }
-const memo = new WeakMap<Bases, Montada>();
+
+/**
+ * Versão das bases que a planta usa: as listas já preparadas (IW38, IW28, IW38OP, IH08 e as quebras YM11), o "hoje", a regra de
+ * quebra e se é a demonstração. Comparadas pela identidade: o cache de `bases()` devolve as MESMAS listas enquanto nenhum export
+ * muda (o cadastro da equipe, que a planta não usa, troca o objeto de fora mas não estas listas — não reindexa à toa).
+ */
+function versaoDasBases(b: Bases): unknown[] {
+  return [b.ordens.dados, b.notas.dados, b.operacoes.dados, b.equipamentos.dados, b.confirmacoes.dados, b.quebrasOrdem, b.hoje, b.regraQuebra, !fonte()];
+}
+const mesma = (a: unknown[], c: unknown[]) => a.length === c.length && a.every((x, i) => Object.is(x, c[i]));
+let memo: { versao: unknown[]; valor: Montada } | null = null;
+
+/** Quantos resumos (período × valores × layout) ficam guardados por versão das bases. */
+const MAX_RESUMOS = 16;
+const resumos = new WeakMap<Montada, Map<string, Awaited<ReturnType<typeof calcularResumo>>>>();
+/** Versão do layout gravado (planta_3d.json): o resumo muda quando o editor grava. */
+export function versaoLayout(salvos: Record<string, unknown> | null): string {
+  if (!salvos || !Object.keys(salvos).length) return "-";
+  return createHash("sha1").update(JSON.stringify(salvos)).digest("base64url").slice(0, 16);
+}
 
 /** A data da base mais recente (ordens, notas, equipamentos): o selo "Dados de dd/mm hh:mm". */
 function maisRecente(b: Bases): string | null {
@@ -36,8 +57,8 @@ function maisRecente(b: Bases): string | null {
 
 export async function montada(): Promise<Montada> {
   const b = await bases();
-  const m = memo.get(b);
-  if (m) return m;
+  const versao = versaoDasBases(b);
+  if (memo && mesma(memo.versao, versao)) return memo.valor;
   const conf = b.confirmacoes.dados ?? null;
   // as quebras pela regra do site (só os campos que `quebras` usa)
   const d = { notas: b.notas.dados, quebrasOrdem: b.quebrasOrdem, regraQuebra: b.regraQuebra, oper: b.operacoes.dados, conf, confTodos: conf,
@@ -48,7 +69,7 @@ export async function montada(): Promise<Montada> {
     equipamentos: b.equipamentos.dados ?? [], quebras: qs, hoje: b.hoje };
   if (!fonte()) entrada = fabricaDemo(entrada);
   const valor = { entrada, ix: indexar(entrada), atualizado: maisRecente(b) };
-  memo.set(b, valor);
+  memo = { versao, valor };
   return valor;
 }
 
@@ -58,6 +79,18 @@ export async function montada(): Promise<Montada> {
  */
 export async function resumo(dias: number, verValores: boolean, salvos: Record<string, unknown> | null) {
   const m = await montada();
+  // cache por (versão das bases, período, valores, versão do planta_3d.json): trocar de página/período já visto não recalcula
+  const chave = `${dias}|${verValores ? 1 : 0}|${versaoLayout(salvos)}`;
+  const porVersao = resumos.get(m) ?? resumos.set(m, new Map()).get(m)!;
+  const pronto = porVersao.get(chave);
+  if (pronto) return pronto;
+  const r = calcularResumo(m, dias, verValores, salvos);
+  if (porVersao.size >= MAX_RESUMOS) porVersao.delete(porVersao.keys().next().value!);
+  porVersao.set(chave, r);
+  return r;
+}
+
+function calcularResumo(m: Montada, dias: number, verValores: boolean, salvos: Record<string, unknown> | null) {
   const predios = prediosFinais(salvos);
   const r: ResumoPlanta = resumir(m.entrada, dias, verValores, m.ix, (area, galpao) => predioDaArea(area, galpao, predios) ?? SEM_PREDIO, SEM_PREDIO);
   const l = aplicarSalvos(montarLayout(r.areas, predios), salvos ? Object.fromEntries(Object.entries(salvos).filter(([k]) => !k.startsWith(PREFIXO_GALPAO))) : null);
