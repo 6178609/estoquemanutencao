@@ -166,6 +166,8 @@ export async function exigir(aba?: string): Promise<UsuarioSessao> {
     const volta = caminhoDeVolta((await headers()).get(CABECALHO_CAMINHO));
     redirect(volta && volta !== "/" ? `/entrar?${PARAM_VOLTA}=${encodeURIComponent(volta)}` : "/entrar");
   }
+  // senha provisória: nenhuma aba (página nem ação de tela) responde até trocar a senha — a tela de troca fica no layout
+  if (aba && u.trocarSenha && !u.demo) redirect("/conta");
   if (aba && !podeVer(u, aba)) redirect("/");
   return u;
 }

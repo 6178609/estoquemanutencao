@@ -25,7 +25,7 @@ Testes das correções: `web/testes/seguranca.test.ts` (vitest) e `web/e2e/segur
 
 | Gravidade | Onde | Correção |
 | --- | --- | --- |
-| Média | `lib/auth/sessao.ts` (`autorizar`) | Com senha provisória (criada ou redefinida pelo administrador) a pessoa via só a tela de troca, mas as rotas de API e as server actions aceitavam a sessão. Agora nenhuma aba responde até trocar a senha. |
+| Média | `lib/auth/sessao.ts` (`autorizar` e `exigir(aba)`) | Com senha provisória (criada ou redefinida pelo administrador) a pessoa via só a tela de troca, mas as rotas de API e as server actions aceitavam a sessão. Agora nenhuma aba responde até trocar a senha. |
 | Média | `proxy.ts` + `lib/auth/origem.ts` | CSRF: toda gravação (POST/PUT/PATCH/DELETE) em `/api/*` vinda de outro site, de outro subdomínio ou de origem nula é recusada (403) antes da rota. Antes só parte das rotas conferia a origem (o resto dependia só do SameSite=Lax). |
 | Baixa | `lib/auth/acesso.ts` (`funcaoValida`/`perfilValido`), usuários, pedido de acesso, UBM, Metas, Ordens | Checagens com `x in TABELA` aceitavam chaves do protótipo (`constructor`, `toString`, `__proto__`): o pedido de acesso público gravava essas "funções". Agora só as chaves próprias (`Object.hasOwn`). |
 | Baixa | `lib/exportacao/csv.ts` (`celulaSegura`) em todos os CSV (Ordens, histórico IW13, Confiabilidade, Planos, Equipamentos/MRO/Saúde, Cadastro de material) | CSV/Excel injection: célula que começa com `= + - @`, tabulação ou retorno vira texto (apóstrofo). Números com sinal continuam números. Antes só 2 dos CSV neutralizavam. |
