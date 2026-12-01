@@ -59,16 +59,39 @@ export interface EntradaPlanta {
 }
 
 const limpa = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, " ").trim();
+/** Comparação pt-BR (o mesmo resultado de `localeCompare(_, "pt-BR")`, com o colador montado uma vez: muito mais rápido em listas grandes). */
+const COLADOR = new Intl.Collator("pt-BR");
+const comparar = COLADOR.compare;
+/**
+ * Memória dos textos já normalizados (local de instalação e Localização se repetem milhares de vezes nas ~72 mil ordens):
+ * cada texto passa pela regex uma vez só. Limitada para não crescer sem fim entre bases.
+ */
+function memorizar(f: (s: string) => string): (s: string | null | undefined) => string {
+  const m = new Map<string, string>();
+  return (s) => {
+    const k = s ?? "";
+    let v = m.get(k);
+    if (v === undefined) {
+      if (m.size > 50_000) m.clear();
+      v = f(k);
+      m.set(k, v);
+    }
+    return v;
+  };
+}
+const areaMemo = memorizar((s) => limpa(s).toUpperCase() || SEM_LOCAL);
 /** Nome da área: o texto do local de instalação (espaços juntados, maiúsculas); vazio = "Sem local". */
 export function nomeArea(local: string | null | undefined): string {
-  const t = limpa(local).toUpperCase();
-  return t || SEM_LOCAL;
+  return areaMemo(local);
 }
 /** Localizações que não são galpão (ficam em "Sem galpão", fora da planta 3D). */
 export const LOCALIZACOES_SEM_GALPAO = new Set(["0001"]);
-export function nomeGalpao(loc: string | null | undefined): string {
-  const t = limpa(loc).toUpperCase();
+const galpaoMemo = memorizar((s) => {
+  const t = limpa(s).toUpperCase();
   return !t || LOCALIZACOES_SEM_GALPAO.has(t) ? SEM_GALPAO : t;
+});
+export function nomeGalpao(loc: string | null | undefined): string {
+  return galpaoMemo(loc);
 }
 
 /** Inativo pela regra da lista de Equipamentos (INAT/MREL, VAGO, DESATIVAD) ou já marcado no preparo. */
@@ -99,10 +122,14 @@ export interface Lugar { area: string; galpao: string }
 export function lugaresDosEquipamentos(eqs: Equipamento[], ordens: Pick<Ordem, "equipamento" | "local" | "localizacao">[],
   notas: Pick<Nota, "equipamento" | "local" | "localizacao">[]): Map<string, Lugar> {
   const locais = new Map<string, Map<string, number>>(), galpoes = new Map<string, Map<string, number>>();
-  for (const x of [...ordens, ...notas]) {
-    contar(locais, x.equipamento, nomeArea(x.local) === SEM_LOCAL ? "" : nomeArea(x.local));
-    contar(galpoes, x.equipamento, nomeGalpao(x.localizacao) === SEM_GALPAO ? "" : nomeGalpao(x.localizacao));
-  }
+  const votar = (x: Pick<Ordem, "equipamento" | "local" | "localizacao">) => {
+    if (!x.equipamento) return;
+    const a = nomeArea(x.local), g = nomeGalpao(x.localizacao);
+    contar(locais, x.equipamento, a === SEM_LOCAL ? "" : a);
+    contar(galpoes, x.equipamento, g === SEM_GALPAO ? "" : g);
+  };
+  for (const x of ordens) votar(x);
+  for (const x of notas) votar(x);
   const porCodigo = new Map(eqs.map((e) => [e.equipamento, e]));
   const proprio = new Map<string, string>();
   for (const e of eqs) {
@@ -111,7 +138,8 @@ export function lugaresDosEquipamentos(eqs: Equipamento[], ordens: Pick<Ordem, "
   }
   // código do local de instalação do IH08 → área aprendida dos equipamentos que já têm área
   const doCodigo = new Map<string, Map<string, number>>();
-  for (const e of eqs) contar(doCodigo, limpa(e.local).toUpperCase(), proprio.get(e.equipamento) ?? "");
+  const codigoLocal = memorizar((s) => limpa(s).toUpperCase());
+  for (const e of eqs) contar(doCodigo, codigoLocal(e.local), proprio.get(e.equipamento) ?? "");
   const herdado = (cod: string): string => {
     const vistos = new Set<string>();
     let atual = porCodigo.get(cod)?.superior ?? "";
@@ -125,7 +153,7 @@ export function lugaresDosEquipamentos(eqs: Equipamento[], ordens: Pick<Ordem, "
   };
   const out = new Map<string, Lugar>();
   for (const e of eqs) {
-    const area = proprio.get(e.equipamento) || herdado(e.equipamento) || maisFrequente(doCodigo.get(limpa(e.local).toUpperCase())) || SEM_LOCAL;
+    const area = proprio.get(e.equipamento) || herdado(e.equipamento) || maisFrequente(doCodigo.get(codigoLocal(e.local))) || SEM_LOCAL;
     const proprioG = nomeGalpao(e.localizacao);
     const galpao = proprioG !== SEM_GALPAO ? proprioG : maisFrequente(galpoes.get(e.equipamento)) || SEM_GALPAO;
     out.set(e.equipamento, { area, galpao });
@@ -164,7 +192,8 @@ export function formaDe(nome: string): Forma {
   return "caixa";
 }
 
-export interface Maquina { codigo: string; nome: string; abc: string; forma: Forma; alerta: boolean }
+/** Máquina desenhada na ilha: só o que a cena usa (o código para o destaque da busca, a forma e o alerta) — o nome e o ABC vão no detalhe. */
+export interface Maquina { codigo: string; forma: Forma; alerta: boolean }
 
 export interface AreaResumo {
   /** nome da área e Localização (galpão do IH08) */
@@ -207,6 +236,14 @@ export interface Indexado {
   galpaoDaArea: Map<string, string>;
   /** equipamentos ativos por área, já ordenados (A primeiro, depois o nome) */
   ativosPorArea: Map<string, Equipamento[]>;
+  /**
+   * Índices para o detalhe e o rodapé (montados uma vez por base: um clique não varre as ~190 mil operações nem as notas):
+   * operações por ordem (na ordem do export), a 1ª nota de cada ordem, as ordens com nota de quebra e o nome de cada equipamento.
+   */
+  opsPorOrdem: Map<string, Operacao[]>;
+  notaDaOrdem: Map<string, Nota>;
+  ordensComQuebra: Set<string>;
+  nomeEq: Map<string, string>;
 }
 
 /** Agrupa a entrada por área (uma vez por entrada: o resumo e o detalhe usam o mesmo índice). */
@@ -234,8 +271,29 @@ export function indexar(e: EntradaPlanta): Indexado {
   const ativosPorArea = new Map<string, Equipamento[]>();
   for (const x of ativos) { const a = lugares.get(x.equipamento)!.area; (ativosPorArea.get(a) ?? ativosPorArea.set(a, []).get(a)!).push(x); }
   for (const l of ativosPorArea.values())
-    l.sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
-  return { lugares, ativos, ordensPorArea, quebrasPorArea, galpaoDaArea, ativosPorArea };
+    l.sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || comparar(a.denominacao, b.denominacao));
+  const opsPorOrdem = new Map<string, Operacao[]>();
+  for (const op of e.operacoes) { const l = opsPorOrdem.get(op.ordem); if (l) l.push(op); else opsPorOrdem.set(op.ordem, [op]); }
+  const notaDaOrdem = new Map<string, Nota>(), ordensComQuebra = new Set<string>();
+  for (const n of e.notas) {
+    if (!n.ordem) continue;
+    if (!notaDaOrdem.has(n.ordem)) notaDaOrdem.set(n.ordem, n);
+    if (n.quebra) ordensComQuebra.add(n.ordem);
+  }
+  const nomeEq = new Map(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
+  return { lugares, ativos, ordensPorArea, quebrasPorArea, galpaoDaArea, ativosPorArea, opsPorOrdem, notaDaOrdem, ordensComQuebra, nomeEq };
+}
+
+/** Operações das ordens (cada ordem uma vez, pelo índice): o mesmo conjunto que filtrar a IW38OP inteira pelas ordens. */
+function operacoesDe(ix: Indexado, ordens: Ordem[]): Operacao[] {
+  const vistas = new Set<string>(), out: Operacao[] = [];
+  for (const o of ordens) {
+    if (vistas.has(o.ordem)) continue;
+    vistas.add(o.ordem);
+    const l = ix.opsPorOrdem.get(o.ordem);
+    if (l) for (const op of l) out.push(op);
+  }
+  return out;
 }
 
 /** Equipamentos ativos de uma área, A primeiro. */
@@ -266,21 +324,20 @@ export function resumir(e: EntradaPlanta, dias: number, verValores: boolean, ix:
     const naArea = new Set(eqs.map((x) => x.equipamento));
     const raizes = eqs.filter((x) => !x.superior || !naArea.has(x.superior) || x.superior === x.equipamento)
       .sort((a, b) => ordemAbc(a.codigoAbc) - ordemAbc(b.codigoAbc) || (quebrasPorEq.get(b.equipamento) ?? 0) - (quebrasPorEq.get(a.equipamento) ?? 0)
-        || a.denominacao.localeCompare(b.denominacao, "pt-BR"));
+        || comparar(a.denominacao, b.denominacao));
     const desenhadas = raizes.slice(0, MAX_MAQUINAS);
     const { mtbf, mttr } = mtbfMttr(qs, dias);
     const base = { equipamentos: eqs.length, classeA: eqs.filter((x) => x.codigoAbc === "A").length, ordensAbertas: abertas,
       quebras: qs.length, quebras7d: q7.length };
     areas.push({
       nome, galpao: ix.galpaoDaArea.get(nome) ?? SEM_GALPAO, predio: grupo(nome, ix.galpaoDaArea.get(nome) ?? SEM_GALPAO), ...base, mtbf, mttr, situacao: semaforo(base),
-      maquinas: desenhadas.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, forma: formaDe(x.denominacao),
-        alerta: comQuebra7.has(x.equipamento) })),
+      maquinas: desenhadas.map((x) => ({ codigo: x.equipamento, forma: formaDe(x.denominacao), alerta: comQuebra7.has(x.equipamento) })),
       outras: raizes.length - desenhadas.length,
       custo: verValores ? Math.round(os.filter((o) => o.situacao !== "Cancelada" && entre(o.data, ini, fim)).reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null,
     });
   }
-  areas.sort((a, b) => a.predio.localeCompare(b.predio, "pt-BR") || b.equipamentos - a.equipamentos || a.nome.localeCompare(b.nome, "pt-BR"));
-  const grupos = [...new Set(areas.map((a) => a.predio))].sort((a, b) => (a === ultimo ? 1 : b === ultimo ? -1 : a.localeCompare(b, "pt-BR")));
+  areas.sort((a, b) => comparar(a.predio, b.predio) || b.equipamentos - a.equipamentos || comparar(a.nome, b.nome));
+  const grupos = [...new Set(areas.map((a) => a.predio))].sort((a, b) => (a === ultimo ? 1 : b === ultimo ? -1 : comparar(a, b)));
   const totais: Record<string, Totais> = {};
   for (const g of [TODA_FABRICA, ...grupos]) {
     const as = areas.filter((a) => g === TODA_FABRICA || a.predio === g);
@@ -310,7 +367,7 @@ export function buscarAtivos(ix: Pick<Indexado, "ativos" | "lugares" | "galpaoDa
     const area = ix.lugares.get(e.equipamento)?.area ?? SEM_LOCAL;
     out.push({ codigo: e.equipamento, nome: e.denominacao, tag: e.campo, area, galpao: ix.galpaoDaArea.get(area) ?? SEM_GALPAO, filho: e.superior ? 1 : 0 });
   }
-  return out.sort((a, b) => a.filho - b.filho || a.nome.localeCompare(b.nome, "pt-BR")).slice(0, max).map(({ filho: _f, ...a }) => a);
+  return out.sort((a, b) => a.filho - b.filho || comparar(a.nome, b.nome)).slice(0, max).map(({ filho: _f, ...a }) => a);
 }
 
 // ----------------------------------------------------------------------------
@@ -330,6 +387,12 @@ export interface DetalheArea {
   equipamentos: EquipDetalhe[];
   badActors: BadActor[];
 }
+
+/**
+ * Equipamentos listados no painel (os primeiros, classe A antes): o ponto "Outros" junta milhares; mandar todos pesava a resposta
+ * sem ninguém rolar até o fim. O total continua em `numeros.equipamentos` e a lista inteira fica na aba Equipamentos.
+ */
+export const MAX_EQUIP_DETALHE = 300;
 
 /** Várias áreas vistas juntas (o ponto "Outros" da planta): nome do grupo e as áreas. */
 export interface Agregado { nome: string; areas: string[] }
@@ -357,15 +420,18 @@ export function detalhar(e: EntradaPlanta, area: string | Agregado, dias: number
   const qs = nomes.flatMap((n) => ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim));
   const abertas = os.filter((o) => ordemAberta(o, e.hoje)).length;
   const [mIni, mFim] = mesDe(e.hoje);
-  const daArea = new Set(os.map((o) => o.ordem));
-  const p1m = resumoP1M(linhasP1M(os, e.operacoes.filter((op) => daArea.has(op.ordem)), mIni, mFim));
+  // só as operações das ordens que começam no mês (o P1M só usa essas): o resultado é o mesmo, sem juntar as de todas as ordens
+  const doMes = os.filter((o) => o.inicio != null && o.inicio >= mIni && o.inicio <= mFim);
+  const p1m = resumoP1M(linhasP1M(doMes, operacoesDe(ix, doMes), mIni, mFim));
   const doPeriodo = os.filter((o) => o.situacao !== "Cancelada" && entre(o.data, ini, fim));
   const custoPorEq = new Map<string, number>();
   for (const o of doPeriodo) custoPorEq.set(o.equipChave, (custoPorEq.get(o.equipChave) ?? 0) + (o.custoReal || 0));
   const quebrasPorEq = new Map<string, number>();
   for (const q of qs) quebrasPorEq.set(q.equipChave, (quebrasPorEq.get(q.equipChave) ?? 0) + 1);
-  const nomeEq = new Map<string, string>(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
-  for (const o of os) if (o.equipChave && !nomeEq.has(o.equipChave)) nomeEq.set(o.equipChave, o.objeto);
+  // nome: o do IH08 (índice); sem ele, o objeto da ordem
+  const nomeDaOrdem = new Map<string, string>();
+  for (const o of os) if (o.equipChave && !ix.nomeEq.has(o.equipChave) && !nomeDaOrdem.has(o.equipChave)) nomeDaOrdem.set(o.equipChave, o.objeto);
+  const nomeEq = { get: (c: string) => ix.nomeEq.get(c) ?? nomeDaOrdem.get(c) };
   const candidatos = new Set([...quebrasPorEq.keys(), ...custoPorEq.keys()].filter(Boolean));
   const badActors = [...candidatos].map((c) => ({ codigo: c, nome: nomeEq.get(c) || c, quebras: quebrasPorEq.get(c) ?? 0, custo: custoPorEq.get(c) ?? 0 }))
     .filter((b) => b.quebras > 0 || b.custo > 0)
@@ -378,7 +444,8 @@ export function detalhar(e: EntradaPlanta, area: string | Agregado, dias: number
     numeros: { equipamentos: base.equipamentos, classeA: base.classeA, ordensAbertas: abertas, quebras: qs.length, ...mtbfMttr(qs, dias),
       preventivas: p1m.ordens, operacoes: p1m.operacoes, finalizadas: p1m.finalizadas, taxaExecucao: p1m.taxaExecucao,
       custo: verValores ? Math.round(doPeriodo.reduce((s, o) => s + (o.custoReal || 0), 0) * 100) / 100 : null },
-    equipamentos: eqs.map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, tag: x.campo })),
+    // a lista vai até MAX_EQUIP_DETALHE (A primeiro); o total está em numeros.equipamentos
+    equipamentos: eqs.slice(0, MAX_EQUIP_DETALHE).map((x) => ({ codigo: x.equipamento, nome: x.denominacao, abc: x.codigoAbc, tag: x.campo })),
     badActors,
   };
 }
@@ -448,8 +515,13 @@ export function ordemMaisCritica(ordens: Ordem[], hoje: Dia, quebras: Set<string
   const abertas = ordens.filter((o) => ordemAberta(o, hoje));
   if (!abertas.length) return null;
   const ref = (o: Ordem) => o.entrada ?? o.data ?? Infinity;
-  const [o] = [...abertas].sort((a, b) => prioridadeNum(a.prioridade) - prioridadeNum(b.prioridade)
-    || Number(ehQuebra(b, quebras)) - Number(ehQuebra(a, quebras)) || ref(a) - ref(b) || a.ordem.localeCompare(b.ordem));
+  // a primeira pela ordenação (prioridade, quebra, mais antiga, número) numa passada só, sem ordenar a lista inteira
+  const chave = (x: Ordem) => ({ p: prioridadeNum(x.prioridade), q: Number(ehQuebra(x, quebras)), r: ref(x), x });
+  let o = abertas[0], k = chave(o);
+  for (let i = 1; i < abertas.length; i++) {
+    const c = chave(abertas[i]);
+    if ((c.p - k.p || k.q - c.q || c.r - k.r || c.x.ordem.localeCompare(k.x.ordem)) < 0) { o = abertas[i]; k = c; }
+  }
   const motivo = [prioridadeNum(o.prioridade) < 9 ? `prioridade ${o.prioridade}` : "", ehQuebra(o, quebras) ? "quebra" : "",
     `aberta há ${Math.max(0, hoje - (o.entrada ?? o.data ?? hoje))} dias`].filter(Boolean).join(" · ");
   return { ordem: o, motivo };
@@ -483,24 +555,23 @@ export function rodapeDaArea(e: EntradaPlanta, area: string | Agregado, dias: nu
   const nomes = grupoDe(area, ix)?.nomes ?? [];
   const fim = e.hoje, ini = e.hoje - dias + 1;
   const os = nomes.flatMap((n) => ix.ordensPorArea.get(n) ?? []);
-  const notaDaOrdem = new Map<string, Nota>();
-  for (const n of e.notas) if (n.ordem && !notaDaOrdem.has(n.ordem)) notaDaOrdem.set(n.ordem, n);
-  const comQuebra = new Set(e.notas.filter((n) => n.quebra && n.ordem).map((n) => n.ordem));
+  const notaDaOrdem = ix.notaDaOrdem, comQuebra = ix.ordensComQuebra;
   const critica = ordemMaisCritica(os, e.hoje, comQuebra);
   let acompanhamento: Acompanhamento | null = null;
   if (critica) {
     const o = critica.ordem;
     acompanhamento = { ordem: o.ordem, tipo: o.tipo, prioridade: o.prioridade, texto: o.texto, equipamento: o.objeto || o.equipChave,
       quebra: ehQuebra(o, comQuebra), motivo: critica.motivo,
-      etapas: etapasDaOrdem(o, notaDaOrdem.get(o.ordem) ?? null, e.operacoes.filter((x) => x.ordem === o.ordem), e.hoje) };
+      etapas: etapasDaOrdem(o, notaDaOrdem.get(o.ordem) ?? null, ix.opsPorOrdem.get(o.ordem) ?? [], e.hoje) };
   }
+  // ordenadas pela prioridade, quebra e data (chaves calculadas uma vez por ordem; a ordenação é estável como antes)
   const abertas = os.filter((o) => ordemAberta(o, e.hoje))
-    .sort((a, b) => prioridadeNum(a.prioridade) - prioridadeNum(b.prioridade) || Number(ehQuebra(b, comQuebra)) - Number(ehQuebra(a, comQuebra))
-      || (a.entrada ?? a.data ?? 0) - (b.entrada ?? b.data ?? 0));
+    .map((o) => ({ o, p: prioridadeNum(o.prioridade), q: Number(ehQuebra(o, comQuebra)), d: o.entrada ?? o.data ?? 0 }))
+    .sort((a, b) => a.p - b.p || b.q - a.q || a.d - b.d).map((x) => x.o);
   const ordens = abertas.slice(0, MAX_LINHAS_RODAPE).map((o) => ({ ordem: o.ordem, tipo: o.tipo, prioridade: o.prioridade, texto: o.texto,
     equipamento: o.objeto, codigo: o.equipChave, situacao: o.situacao, data: o.entrada ?? o.data,
     dias: Math.max(0, e.hoje - (o.entrada ?? o.data ?? e.hoje)), quebra: ehQuebra(o, comQuebra) }));
-  const nomeEq = new Map(e.equipamentos.map((x) => [x.equipamento, x.denominacao]));
+  const nomeEq = ix.nomeEq;
   const qs = nomes.flatMap((n) => ix.quebrasPorArea.get(n) ?? []).filter((q) => entre(q.data, ini, fim)).sort((a, b) => (b.data ?? 0) - (a.data ?? 0));
   const quebras = qs.slice(0, MAX_LINHAS_RODAPE).map((q) => ({ data: q.data, equipamento: q.objeto || nomeEq.get(q.equipChave) || q.equipChave,
     codigo: q.equipChave, descricao: q.descricao, ordem: q.ordem, nota: q.nota, horasReparo: q.horasReparo }));

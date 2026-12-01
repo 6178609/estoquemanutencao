@@ -8,28 +8,54 @@ import { useEffect, useRef, useState } from "react";
 import { Selo } from "@/components/ui";
 import { brl, inteiro, numero } from "@/lib/formato";
 import type { AreaResumo, DetalheArea, Rodape } from "@/lib/planta3d/regras";
-import { ROTULO_SITUACAO } from "@/lib/planta3d/regras";
+import { MAX_EQUIP_DETALHE, ROTULO_SITUACAO } from "@/lib/planta3d/regras";
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
 
 export type DetalheCompleto = DetalheArea & { rodape: Rodape };
 export type EstadoDetalhe = { area: string | null; dados: DetalheCompleto | null; erro: string | null; carregando: boolean };
 
-/** Detalhe da área pela rota /api/planta_3d (o resumo já está na tela; o detalhe chega ao clicar). */
+/**
+ * Detalhes já pedidos nesta visita (1 min): o mouse parado sobre uma área já adianta o pedido (`adiantarDetalhe`), e o
+ * clique logo depois só usa a resposta. Erro sai da memória (o próximo clique tenta de novo).
+ */
+const MEMORIA_MS = 60_000, MAX_MEMORIA = 40;
+const memoria = new Map<string, { t: number; p: Promise<DetalheCompleto> }>();
+function carregarDetalhe(area: string, dias: number): Promise<DetalheCompleto> {
+  const url = `/api/planta_3d?area=${encodeURIComponent(area)}&p=${dias}`;
+  const c = memoria.get(url);
+  if (c && Date.now() - c.t < MEMORIA_MS) return c.p;
+  const p = fetch(url).then(async (r) => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || "Não foi possível abrir a área.");
+    return j as DetalheCompleto;
+  });
+  p.catch(() => { if (memoria.get(url)?.p === p) memoria.delete(url); });
+  memoria.delete(url);
+  memoria.set(url, { t: Date.now(), p });
+  while (memoria.size > MAX_MEMORIA) memoria.delete(memoria.keys().next().value!);
+  return p;
+}
+/** Esquece os detalhes guardados (depois de salvar/restaurar a planta ou de dados novos). */
+export function limparDetalhes() {
+  memoria.clear();
+}
+/** Pede o detalhe antes do clique (mouse parado sobre a área ou foco no botão). */
+export function adiantarDetalhe(area: string, dias: number) {
+  carregarDetalhe(area, dias).catch(() => {});
+}
+
+/** Detalhe da área pela rota /api/planta_3d (o resumo já está na tela; o detalhe chega ao clicar, ou antes, se foi adiantado). */
 export function useDetalhe(area: string | null, dias: number): EstadoDetalhe {
   const [estado, setEstado] = useState<EstadoDetalhe>({ area: null, dados: null, erro: null, carregando: false });
   useEffect(() => {
     if (!area) return;
-    const ctl = new AbortController();
+    let vivo = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEstado({ area, dados: null, erro: null, carregando: true });
-    fetch(`/api/planta_3d?area=${encodeURIComponent(area)}&p=${dias}`, { signal: ctl.signal })
-      .then(async (r) => {
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.erro || "Não foi possível abrir a área.");
-        setEstado({ area, dados: j as DetalheCompleto, erro: null, carregando: false });
-      })
-      .catch((e: Error) => { if (e.name !== "AbortError") setEstado({ area, dados: null, erro: e.message, carregando: false }); });
-    return () => ctl.abort();
+    carregarDetalhe(area, dias)
+      .then((j) => { if (vivo) setEstado({ area, dados: j, erro: null, carregando: false }); })
+      .catch((e: Error) => { if (vivo) setEstado({ area, dados: null, erro: e.message, carregando: false }); });
+    return () => { vivo = false; };
   }, [area, dias]);
   return estado.area === area ? estado : { area, dados: null, erro: null, carregando: !!area };
 }
@@ -97,8 +123,14 @@ export function Painel({ area, nome, estado, verValores, dias, flutuante, aoFech
           </ul>
           {d && d.equipamentos.length > MAX_EQUIP && (
             <button type="button" className="mt-1 min-h-9 text-[12.5px] font-medium text-acao" onClick={() => setTodos((v) => !v)}>
-              {todos ? "Mostrar menos" : `Ver os ${inteiro(d.equipamentos.length)} equipamentos`}
+              {todos ? "Mostrar menos" : `Ver ${d.numeros.equipamentos > d.equipamentos.length ? "os primeiros " : "os "}${inteiro(d.equipamentos.length)} equipamentos`}
             </button>
+          )}
+          {todos && d && d.numeros.equipamentos > d.equipamentos.length && (
+            <p className="mt-1 text-[12px] text-texto-3">
+              Mostrando {inteiro(MAX_EQUIP_DETALHE)} de {inteiro(d.numeros.equipamentos)} (classe A primeiro); a lista completa está na aba{" "}
+              <Link prefetch={false} href="/equipamentos" className="text-acao underline-offset-2 hover:underline">Equipamentos</Link>.
+            </p>
           )}
         </section>
 

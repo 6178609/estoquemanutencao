@@ -5,10 +5,12 @@ import { useSyncExternalStore } from "react";
 /** Preferências do navegador que decidem 3D × 2D: WebGL, "reduzir movimento" e largura (≥ 768 px). */
 
 let webglCache: boolean | undefined;
-export function useWebGL(): boolean | null {
+/** O navegador tem WebGL? Com `precisa` = false (celular, "reduzir movimento") nem testa: devolve false. */
+export function useWebGL(precisa = true): boolean | null {
   return useSyncExternalStore(
     () => () => {},
     () => {
+      if (!precisa) return false;
       if (webglCache === undefined) {
         try {
           const c = document.createElement("canvas");

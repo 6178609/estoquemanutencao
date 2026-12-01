@@ -169,6 +169,15 @@
   "Outros" (um pino que abre as áreas agregadas). Cores da cena só dos tokens CSS (`lib/planta3d/paleta.ts`, teste confere).
 - Three.js só nesta aba (`dynamic`, InstancedMesh, quadro sob demanda; rótulos em DOM por cima do canvas — o `Html` do drei quebrava ao
   desmontar). Celular (< 768 px), sem WebGL ou "reduzir movimento": planta 2D com o mesmo painel e rodapé. Custo e preço só com `podeVerValores`.
+- **Desempenho (otimizado e medido em 01/12/2026):** servidor com índices montados uma vez por versão das bases (`indexar`: operações
+  por ordem, nota da ordem, ordens com quebra, nome do equipamento — o clique não varre IW38OP/IW28) e resumo em cache por (versão das
+  bases = identidade das listas, período, `verValores`, `versaoLayout` do `planta_3d.json`); máquinas do resumo só com código/forma/alerta;
+  painel com até `MAX_EQUIP_DETALHE` (300) equipamentos. Cena: tudo repetido em InstancedMesh (prédios/cerca/vias numa malha só, ilhas em
+  duas, pinos em três), sombra de 1024 px refeita só quando a cena muda (`autoUpdate` desligado), `dpr` até 1,75, OrbitControls do
+  three (sem drei); rótulos sem sobreposição (prioridade: ilha escolhida, prédio com áreas, maior), reposicionados só quando a câmera muda
+  e escondidos ao girar; vista geral enquadra a fábrica inteira pelos cantos projetados (e o prédio escolhido ao trocar); detalhe
+  adiantado com o mouse parado sobre a área (memória de 1 min no cliente). Testes `testes/planta3dCache.test.ts` (cache e limites com a
+  fábrica fictícia do tamanho real de `testes/plantaGrande.ts`: resumo < 1,5 s, detalhe < 300 ms).
 - "Editar planta": só `podeEditar` fora de Terceiro/Manutentor e fora da demonstração; plano visto de cima (arrastar, redimensionar, girar,
   setas), associação Localização/palavras → prédio; grava `planta_3d.json` inteiro (ilhas pelo nome da área, prédios `galpao:<chave>`,
   `oculto` para tirar um da configuração), validado no servidor (`itensParaGravar`), auditoria `planta_3d_layout`/`planta_3d_restaurar`.

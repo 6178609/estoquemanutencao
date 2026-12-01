@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Minus, Pencil, Plus, RotateCw, Search, X, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { inteiro, numero } from "@/lib/formato";
 import { type Posicao, type Predio, PREFIXO_GRUPO, SEM_PREDIO } from "@/lib/planta3d/layout";
@@ -14,13 +14,14 @@ import { type Achado, agregarAreas, type AreaResumo, LIMITES, PERIODOS, ROTULO_S
 import type { Comando } from "./Cena3d";
 import { Editor } from "./Editor";
 import { useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
-import { Painel, useDetalhe } from "./Painel";
+import { adiantarDetalhe, Painel, useDetalhe } from "./Painel";
 import { Planta2d } from "./Planta2d";
 import { Rodape } from "./Rodape";
 
 const Cena3d = dynamic(() => import("./Cena3d").then((m) => m.Cena3d), {
   ssr: false,
-  loading: () => <Aviso>Carregando a planta 3D…</Aviso>,
+  // esqueleto no formato da planta (os cartões e os controles já estão por cima): o three.js chega depois
+  loading: () => <Esqueleto />,
 });
 
 export interface PlantaProps {
@@ -43,7 +44,9 @@ export function Planta(props: PlantaProps) {
   const [preferir2d, setPreferir2d] = useState(false);
   const [perdido, setPerdido] = useState(false);
   const [editando, setEditando] = useState(false);
-  const webgl = useWebGL(), reduzir = useMovimentoReduzido(), larga = useTelaLarga();
+  const reduzir = useMovimentoReduzido(), larga = useTelaLarga();
+  // no celular e com "reduzir movimento" a planta é 2D: nem testa o WebGL (criar um contexto custa)
+  const webgl = useWebGL(larga && !reduzir);
   const pode3d = webgl === true && !reduzir && larga && !perdido;
   const modo: "3d" | "2d" | "?" = webgl === null ? "?" : pode3d && !preferir2d ? "3d" : "2d";
   const router = useRouter(), caminho = usePathname();
@@ -61,6 +64,8 @@ export function Planta(props: PlantaProps) {
   const visiveis = useMemo(() => areas.filter((a) => !galpao || a.predio === galpao), [areas, galpao]);
   const nomePredio = useMemo(() => new Map([...props.predios.map((p) => [p.galpao, p.nome] as const), [SEM_PREDIO, SEM_PREDIO] as const]), [props.predios]);
   const ilhas = useMemo(() => props.ilhas.filter((i) => !galpao || i.galpao === galpao), [props.ilhas, galpao]);
+  const grupos2d = useMemo(() => (galpao ? [galpao] : grupos), [galpao, grupos]);
+  const pontos = useMemo(() => new Set(props.predios.filter((p) => p.ponto).map((p) => p.galpao)), [props.predios]);
   const semPredio = visiveis.filter((a) => a.predio === SEM_PREDIO);
   const t = totais[galpao] ?? totais[""];
   const detalhe = useDetalhe(sel, dias);
@@ -82,6 +87,14 @@ export function Planta(props: PlantaProps) {
     return () => window.removeEventListener("keydown", tecla);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel]);
+
+  // mouse parado sobre uma área (150 ms): adianta o detalhe, para o clique abrir já com os números
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const passar = useCallback((area: string | null) => {
+    if (espera.current) clearTimeout(espera.current);
+    espera.current = area ? setTimeout(() => adiantarDetalhe(area, dias), 150) : null;
+  }, [dias]);
+  useEffect(() => () => { if (espera.current) clearTimeout(espera.current); }, []);
 
   const mandar = (tipo: Comando["tipo"]) => setComando((c) => ({ n: c.n + 1, tipo }));
   const trocarPeriodo = (p: string) => iniciar(() => router.push(`${caminho}?p=${p}`, { scroll: false }));
@@ -148,7 +161,7 @@ export function Planta(props: PlantaProps) {
         <>
           <div className="relative h-[min(80vh,860px)] min-h-[620px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
             <Cena3d predios={props.predios} ilhas={ilhas} galpao={galpao} areas={porNome} selecionada={sel} foco={foco}
-              painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPerderContexto={() => setPerdido(true)} />
+              painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPassar={passar} aoPerderContexto={() => setPerdido(true)} />
             <div className="pointer-events-none absolute left-3 top-3 z-30 [&>*]:pointer-events-auto">{cartoes}</div>
             <div className={clsx("absolute top-3 z-30 flex flex-col gap-2", sel ? "right-[372px]" : "right-3")} role="group" aria-label="Controles da planta">
               <button type="button" className={BOTAO_ICONE} aria-label="Aproximar" onClick={() => mandar("mais")}><Plus className="size-4" /></button>
@@ -174,8 +187,8 @@ export function Planta(props: PlantaProps) {
         <>
           {cartoes}
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <Planta2d areas={visiveis} grupos={galpao ? [galpao] : grupos} nomes={nomePredio} pontos={new Set(props.predios.filter((p) => p.ponto).map((p) => p.galpao))}
-              selecionada={sel} aoSelecionar={selecionar} />
+            <Planta2d areas={visiveis} grupos={grupos2d} nomes={nomePredio} pontos={pontos}
+              selecionada={sel} aoSelecionar={selecionar} aoPassar={passar} />
             {painel && <div className="min-w-0">{painel}</div>}
           </div>
           {rodape}
@@ -185,8 +198,16 @@ export function Planta(props: PlantaProps) {
   );
 }
 
-function Aviso({ children }: { children: React.ReactNode }) {
-  return <div role="status" className="absolute inset-0 grid place-items-center text-[14px] text-texto-3">{children}</div>;
+function Esqueleto() {
+  return (
+    <div role="status" className="absolute inset-0 animate-pulse bg-superficie-2">
+      <span className="sr-only">Carregando a planta 3D…</span>
+      <div className="absolute left-[18%] top-[28%] h-[44%] w-[16%] rounded-xl bg-superficie-3" aria-hidden />
+      <div className="absolute left-[38%] top-[24%] h-[24%] w-[22%] rounded-xl bg-superficie-3" aria-hidden />
+      <div className="absolute left-[38%] top-[52%] h-[22%] w-[22%] rounded-xl bg-superficie-3" aria-hidden />
+      <div className="absolute left-[64%] top-[30%] h-[42%] w-[9%] rounded-xl bg-superficie-3" aria-hidden />
+    </div>
+  );
 }
 
 function Cartao({ icone: I, rotulo, valor, detalhe }: { icone: typeof Zap; rotulo: string; valor: string; detalhe: string }) {
