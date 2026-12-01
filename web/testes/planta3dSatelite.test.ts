@@ -229,3 +229,49 @@ describe("rota /api/planta_3d/satelite", () => {
     for (const c of (console.warn as unknown as ReturnType<typeof vi.fn>).mock.calls) expect(String(c)).not.toContain(CHAVE);
   });
 });
+
+describe("cota da Esri protegida (revisão do Opus)", () => {
+  const buscarEsri = vi.fn();
+  beforeEach(() => {
+    process.env.ARCGIS_API_KEY = "chave-ficticia";
+    _limparCacheSatelite();
+    buscarEsri.mockReset();
+    buscarEsri.mockImplementation(async () => new Response(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { "content-type": "image/jpeg" } }));
+    vi.stubGlobal("fetch", buscarEsri);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); delete process.env.ARCGIS_API_KEY; });
+
+  it("a caixa inteira cabe no cache: pedir tudo duas vezes vai à Esri só uma vez por tile", async () => {
+    const { tileNaCaixa, tileDe, CENTRO_FABRICA } = await import("@/lib/planta3d/geo");
+    const { buscarTile } = await import("@/lib/planta3d/satelite");
+    const tiles: [number, number, number][] = [];
+    for (let z = 15; z <= 19; z++) {
+      const c = tileDe(CENTRO_FABRICA.lat, CENTRO_FABRICA.lon, z);
+      for (let x = c.x - 20; x <= c.x + 20; x++) for (let y = c.y - 20; y <= c.y + 20; y++) if (tileNaCaixa(z, x, y)) tiles.push([z, x, y]);
+    }
+    let agora = 1_000_000;
+    for (const volta of [1, 2]) for (const [z, x, y] of tiles) { agora += 2_000 * volta; await buscarTile(z, x, y, agora, `u${Math.floor(agora / 600_000)}`); }
+    expect(buscarEsri).toHaveBeenCalledTimes(tiles.length);
+  });
+  it("pedidos simultâneos do mesmo tile vão uma vez à Esri", async () => {
+    const { tileDe, CENTRO_FABRICA } = await import("@/lib/planta3d/geo");
+    const { buscarTile } = await import("@/lib/planta3d/satelite");
+    const t = tileDe(CENTRO_FABRICA.lat, CENTRO_FABRICA.lon, 18);
+    await Promise.all([1, 2, 3, 4].map(() => buscarTile(18, t.x, t.y, Date.now(), "ed")));
+    expect(buscarEsri).toHaveBeenCalledTimes(1);
+  });
+  it("cada login busca no máximo LIMITE_POR_LOGIN tiles novos por janela (429)", async () => {
+    const { tileNaCaixa, tileDe, CENTRO_FABRICA } = await import("@/lib/planta3d/geo");
+    const { buscarTile, LIMITE_POR_LOGIN } = await import("@/lib/planta3d/satelite");
+    const tiles: [number, number, number][] = [];
+    for (let z = 15; z <= 19; z++) {
+      const c = tileDe(CENTRO_FABRICA.lat, CENTRO_FABRICA.lon, z);
+      for (let x = c.x - 20; x <= c.x + 20; x++) for (let y = c.y - 20; y <= c.y + 20; y++) if (tileNaCaixa(z, x, y)) tiles.push([z, x, y]);
+    }
+    expect(tiles.length).toBeGreaterThan(LIMITE_POR_LOGIN);
+    let erro: unknown = null;
+    for (const [z, x, y] of tiles) { try { await buscarTile(z, x, y, 5_000, "ed"); } catch (e) { erro = e; break; } }
+    expect((erro as { status?: number })?.status).toBe(429);
+    expect(buscarEsri).toHaveBeenCalledTimes(LIMITE_POR_LOGIN);
+  });
+});

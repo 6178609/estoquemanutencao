@@ -182,7 +182,7 @@
   "Satélite / Maquete" (lembrado no navegador, `planta3d:fundo`) e a atribuição "Imagem: Esri, Maxar, Earthstar Geographics" sempre
   visível. Tiles só pela rota `GET /api/planta_3d/satelite?z=&x=&y=` (aba `planta_3d`, fora da demonstração; host fixo
   `ibasemaps-api.arcgis.com`, z 15–19 dentro da CAIXA de ~1,2 km em volta da fábrica, 8 s, 1 MB, só JPEG/PNG, cache privado de 7 dias
-  e LRU de 400 tiles no servidor; `lib/planta3d/satelite.ts`). Chave só na Vercel (`ARCGIS_API_KEY`; passo a passo em
+  e LRU de 512 tiles no servidor — a CAIXA inteira tem 408 —, buscas simultâneas do mesmo tile juntas e no máximo 300 tiles novos por login a cada 10 min (429), para proteger a cota gratuita; `lib/planta3d/satelite.ts`). Chave só na Vercel (`ARCGIS_API_KEY`; passo a passo em
   `docs/liberacoes.md`); sem ela, 404 e a cena fica na maquete. Duas camadas por textura única (`ChaoSatelite.tsx`): entorno z16 (≤ 9
   tiles) e detalhe z18 (terreno + 60 m, ~9–16 tiles). Com satélite: sem cerca/vias/árvores/piso desenhados, prédios na altura real
   (`altura` em `PREDIOS_CONFIG`: galpões 12 m, almox 10, anexos 4–5) em paredes translúcidas. Georreferência em `lib/planta3d/geo.ts`

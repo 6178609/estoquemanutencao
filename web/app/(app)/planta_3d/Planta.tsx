@@ -153,7 +153,7 @@ export function Planta(props: PlantaProps) {
         )}
         {pode3d && !editando && !preferir2d && (
           <button type="button" className={clsx(!props.podeEditar && "ml-auto", "inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-60")}
-            onClick={() => setFundo(comSatelite ? "maquete" : "satelite")} aria-pressed={comSatelite} disabled={!props.satelite.disponivel}
+            onClick={() => { if (!comSatelite) setEstadoSat("carregando"); setFundo(comSatelite ? "maquete" : "satelite"); }} aria-pressed={comSatelite} disabled={!props.satelite.disponivel}
             title={props.satelite.disponivel ? (comSatelite ? "Trocar para a maquete (chão desenhado)" : "Trocar para a imagem de satélite") : props.satelite.motivo}>
             {comSatelite ? <Mapa className="size-4" aria-hidden /> : <Satellite className="size-4" aria-hidden />}
             {comSatelite ? "Maquete" : "Satélite"}

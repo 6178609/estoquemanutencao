@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   const inteiro = (k: string) => { const v = p.get(k) ?? ""; return /^\d{1,7}$/.test(v) ? Number(v) : NaN; };
   const [z, x, y] = [inteiro("z"), inteiro("x"), inteiro("y")];
   try {
-    const t = await buscarTile(z, x, y);
+    const t = await buscarTile(z, x, y, Date.now(), u.login);
     return new NextResponse(new Blob([t.bytes as BlobPart], { type: t.tipo }), {
       headers: { "Content-Type": t.tipo, "Cache-Control": "private, max-age=604800, immutable", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox" },
