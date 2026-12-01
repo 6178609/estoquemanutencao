@@ -1,19 +1,21 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Minus, Pencil, Plus, RotateCw, Search, X, Zap } from "lucide-react";
+import { AlertTriangle, Boxes, ClipboardList, Compass, Gauge, LayoutGrid, Map as Mapa, Minus, Pencil, Plus, RotateCw, Satellite, Search, X, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { inteiro, numero } from "@/lib/formato";
+import { ATRIBUICAO_SATELITE, type GeoRef } from "@/lib/planta3d/geo";
 import { type Posicao, type Predio, PREFIXO_GRUPO, SEM_PREDIO } from "@/lib/planta3d/layout";
 import { CSS_SITUACAO } from "@/lib/planta3d/paleta";
 import { type Achado, agregarAreas, type AreaResumo, LIMITES, PERIODOS, ROTULO_SITUACAO, type Situacao, type Totais } from "@/lib/planta3d/regras";
 
+import type { EstadoSatelite } from "./ChaoSatelite";
 import type { Comando } from "./Cena3d";
 import { Editor } from "./Editor";
-import { useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
+import { useFundo, useMovimentoReduzido, useTelaLarga, useWebGL } from "./ganchos";
 import { adiantarDetalhe, Painel, useDetalhe } from "./Painel";
 import { Planta2d } from "./Planta2d";
 import { Rodape } from "./Rodape";
@@ -29,6 +31,10 @@ export interface PlantaProps {
   dias: number; periodo: string; atualizado: string | null; verValores: boolean; situacoes: Record<Situacao, number>;
   /** editor da planta (perfil de edição, fora de Terceiro/Manutentor e fora da demonstração) */
   podeEditar: boolean;
+  /** georreferência da cena (GEO_REF ou o alinhamento gravado) */
+  geo: GeoRef;
+  /** imagem de satélite: há chave na Vercel e não é a demonstração (motivo = por que não) */
+  satelite: { disponivel: boolean; motivo: string };
 }
 
 const CAMPO = "h-11 rounded-xl border border-borda bg-superficie px-3 text-[14px] text-texto lg:h-10";
@@ -44,6 +50,9 @@ export function Planta(props: PlantaProps) {
   const [preferir2d, setPreferir2d] = useState(false);
   const [perdido, setPerdido] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [fundo, setFundo] = useFundo("satelite");
+  const comSatelite = props.satelite.disponivel && fundo === "satelite";
+  const [estadoSat, setEstadoSat] = useState<EstadoSatelite>("carregando");
   const reduzir = useMovimentoReduzido(), larga = useTelaLarga();
   // no celular e com "reduzir movimento" a planta é 2D: nem testa o WebGL (criar um contexto custa)
   const webgl = useWebGL(larga && !reduzir);
@@ -142,8 +151,17 @@ export function Planta(props: PlantaProps) {
             <Pencil className="size-4" aria-hidden />Editar planta
           </button>
         )}
+        {pode3d && !editando && !preferir2d && (
+          <button type="button" className={clsx(!props.podeEditar && "ml-auto", "inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2 disabled:cursor-not-allowed disabled:opacity-60")}
+            onClick={() => setFundo(comSatelite ? "maquete" : "satelite")} aria-pressed={comSatelite} disabled={!props.satelite.disponivel}
+            title={props.satelite.disponivel ? (comSatelite ? "Trocar para a maquete (chão desenhado)" : "Trocar para a imagem de satélite") : props.satelite.motivo}>
+            {comSatelite ? <Mapa className="size-4" aria-hidden /> : <Satellite className="size-4" aria-hidden />}
+            {comSatelite ? "Maquete" : "Satélite"}
+            {!props.satelite.disponivel && <span className="sr-only"> — {props.satelite.motivo}</span>}
+          </button>
+        )}
         {pode3d && !editando && (
-          <button type="button" className={clsx(!props.podeEditar && "ml-auto", " inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2")}
+          <button type="button" className={clsx(!props.podeEditar && preferir2d && "ml-auto", " inline-flex h-10 items-center gap-2 rounded-xl border border-borda bg-superficie px-3 text-[13.5px] text-texto-2 transition hover:bg-superficie-2")}
             onClick={() => setPreferir2d((v) => !v)} aria-pressed={preferir2d}>
             {preferir2d ? <Boxes className="size-4" aria-hidden /> : <LayoutGrid className="size-4" aria-hidden />}
             {preferir2d ? "Ver em 3D" : "Ver em 2D"}
@@ -153,7 +171,8 @@ export function Planta(props: PlantaProps) {
 
       <Legenda situacoes={props.situacoes} />
 
-      {editando && <Editor predios={props.predios} ilhas={props.ilhas} areas={porNome} aoSair={() => setEditando(false)} />}
+      {editando && <Editor predios={props.predios} ilhas={props.ilhas} areas={porNome} aoSair={() => setEditando(false)} geo={props.geo}
+        satelite={props.satelite.disponivel} />}
 
       {!editando && modo === "?" && <div className="h-[min(76vh,820px)] min-h-[520px] animate-pulse rounded-cartao border border-borda bg-superficie-2" aria-busy />}
 
@@ -161,7 +180,8 @@ export function Planta(props: PlantaProps) {
         <>
           <div className="relative h-[min(80vh,860px)] min-h-[620px] overflow-hidden rounded-cartao border border-borda bg-superficie-2">
             <Cena3d predios={props.predios} ilhas={ilhas} galpao={galpao} areas={porNome} selecionada={sel} foco={foco}
-              painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPassar={passar} aoPerderContexto={() => setPerdido(true)} />
+              painelAberto={!!sel} comando={comando} aoSelecionar={(a) => selecionar(a)} aoPassar={passar} aoPerderContexto={() => setPerdido(true)}
+              satelite={comSatelite && estadoSat !== "erro" ? props.geo : null} aoEstadoSatelite={setEstadoSat} />
             <div className="pointer-events-none absolute left-3 top-3 z-30 [&>*]:pointer-events-auto">{cartoes}</div>
             <div className={clsx("absolute top-3 z-30 flex flex-col gap-2", sel ? "right-[372px]" : "right-3")} role="group" aria-label="Controles da planta">
               <button type="button" className={BOTAO_ICONE} aria-label="Aproximar" onClick={() => mandar("mais")}><Plus className="size-4" /></button>
@@ -171,6 +191,17 @@ export function Planta(props: PlantaProps) {
             </div>
             {painel && <div className="absolute bottom-3 right-3 top-3 z-30 w-[356px]">{painel}</div>}
             {rodape && <div className="absolute bottom-3 left-3 right-[372px] z-30 h-[212px]">{rodape}</div>}
+            {comSatelite && estadoSat !== "erro" && (
+              // atribuição obrigatória (termos da Esri): sempre visível enquanto a imagem está na tela
+              <p className="absolute bottom-0 right-0 z-40 rounded-tl-md bg-superficie px-1.5 py-px text-[10.5px] leading-tight text-texto-2">
+                {ATRIBUICAO_SATELITE}
+              </p>
+            )}
+            {comSatelite && estadoSat !== "pronto" && (
+              <p role="status" className="pointer-events-none absolute left-3 top-[100px] z-30 rounded-lg bg-superficie px-3 py-1.5 text-[12.5px] text-texto-2 shadow-[var(--sombra-1)]">
+                {estadoSat === "erro" ? "Imagem de satélite indisponível agora — mostrando a maquete." : "Carregando a imagem de satélite…"}
+              </p>
+            )}
             {!sel && (
               <p className="pointer-events-none absolute bottom-3 left-3 z-30 rounded-lg bg-superficie px-3 py-1.5 text-[12.5px] text-texto-3 shadow-[var(--sombra-1)]">
                 Clique numa área · arraste para mover · botão direito gira · roda do mouse aproxima

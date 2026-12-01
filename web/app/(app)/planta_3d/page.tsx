@@ -5,6 +5,7 @@ import { exigir } from "@/lib/auth/sessao";
 import { dataHora } from "@/lib/formato";
 import * as D from "@/lib/planta3d/dados";
 import { lerPeriodo, type Situacao } from "@/lib/planta3d/regras";
+import { temChave } from "@/lib/planta3d/satelite";
 import { dataBr } from "@/lib/wcm/util";
 
 import { Planta } from "./Planta";
@@ -28,6 +29,9 @@ export default async function Planta3d(props: { searchParams: Promise<Params> })
   const r = await D.resumo(dias, verValores, await D.lerSalvos());
   const situacoes: Record<Situacao, number> = { verde: 0, amarelo: 0, vermelho: 0 };
   for (const a of r.areas) situacoes[a.situacao]++;
+  // imagem de satélite (chão da cena): só com a chave na Vercel e fora da demonstração (visitante anônimo, fábrica fictícia)
+  const satelite = u.demo ? { disponivel: false, motivo: "Na demonstração não há imagem de satélite." }
+    : temChave() ? { disponivel: true, motivo: "" } : { disponivel: false, motivo: "Imagem de satélite ainda não configurada (chave ARCGIS_API_KEY na Vercel)." };
   return (
     <div className="mx-auto w-full max-w-[1680px] space-y-3 px-4 py-4 sm:px-6 sm:py-6">
       <div className="cabecalho flex flex-col gap-1">
@@ -42,7 +46,7 @@ export default async function Planta3d(props: { searchParams: Promise<Params> })
       <Planta
         areas={r.areas} grupos={r.grupos} totais={r.totais} predios={r.predios} ilhas={r.ilhas}
         dias={dias} periodo={`${dataBr(r.ini)} a ${dataBr(r.fim)}`} atualizado={r.atualizado ? dataHora(r.atualizado) : null}
-        verValores={verValores} situacoes={situacoes} podeEditar={D.podeEditarPlanta(u)}
+        verValores={verValores} situacoes={situacoes} podeEditar={D.podeEditarPlanta(u)} geo={r.geo} satelite={satelite}
       />
     </div>
   );

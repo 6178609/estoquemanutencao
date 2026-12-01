@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(d, sem);
 }
 
-/** Gravação do layout: { acao: "salvar", ilhas, predios } ou { acao: "restaurar" } (só editores, fora da demonstração). */
+/** Gravação do layout: { acao: "salvar", ilhas, predios, geo? } ou { acao: "restaurar" } (só editores, fora da demonstração). */
 export async function POST(req: NextRequest) {
   const u = await autorizar(ABA);
   if (!u) return NextResponse.json({ erro: "Sem acesso." }, { status: 403 });
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   if (!j) return NextResponse.json({ erro: "Pedido inválido." }, { status: 400 });
   try {
     let resposta: Record<string, unknown>;
-    if (j.acao === "salvar") resposta = { ok: true, ...(await D.salvarLayout(u, j.ilhas, j.predios)) };
+    if (j.acao === "salvar") resposta = { ok: true, ...(await D.salvarLayout(u, j.ilhas, j.predios, j.geo)) };
     else if (j.acao === "restaurar") resposta = { ok: true, ilhas: await D.restaurarGrade(u) };
     else return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });
     revalidatePath("/planta_3d");

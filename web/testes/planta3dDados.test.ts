@@ -68,3 +68,28 @@ describe("Planta 3D: itens para gravar e prédio oculto", () => {
     expect(l.predios.some((p) => p.galpao === "GAL1")).toBe(true);
   });
 });
+
+describe("Planta 3D: alinhamento ao satélite (geo:ref)", () => {
+  beforeEach(() => { gravar.mockClear(); registrar.mockClear(); for (const k of Object.keys(cads)) delete cads[k]; });
+  const geo = { lat: -7.1404, lon: -34.9887, escala: 1.08, rotacao: -2.5 };
+
+  it("grava o geo:ref validado junto com o layout", async () => {
+    await D.salvarLayout(editor, [ilha], [predio], geo);
+    expect(gravar.mock.calls[0][1]["geo:ref"]).toEqual(geo);
+    expect(registrar).toHaveBeenCalledWith("ed", "planta_3d_layout", "planta_3d.json", { ilhas: 1, predios: 1, geo });
+  });
+  it("Salvar sem geo e Restaurar grade mantêm o alinhamento gravado", async () => {
+    cads[D.ARQ] = { "geo:ref": geo, ANTIGA: { x: 0 } };
+    await D.salvarLayout(editor, [ilha], [predio]);
+    expect(gravar.mock.calls[0][1]).not.toHaveProperty("geo:ref");
+    expect(gravar.mock.calls[0][1].ANTIGA).toBeNull();
+    gravar.mockClear();
+    expect(await D.restaurarGrade(editor)).toBe(1);
+    expect(gravar.mock.calls[0][1]).toEqual({ ANTIGA: null });
+  });
+  it("geo inválido é recusado e nada é gravado", async () => {
+    await expect(D.salvarLayout(editor, [ilha], [predio], { ...geo, escala: 5 })).rejects.toThrow(/Alinhamento/);
+    await expect(D.salvarLayout(editor, [ilha], [predio], { ...geo, lat: -7.2 })).rejects.toThrow(/Alinhamento/);
+    expect(gravar).not.toHaveBeenCalled();
+  });
+});

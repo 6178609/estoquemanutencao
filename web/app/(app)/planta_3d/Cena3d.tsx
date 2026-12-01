@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
@@ -11,9 +11,12 @@ import {
 import type { BufferGeometry, InstancedMesh } from "three";
 
 import { CURVA, DURACAO } from "@/lib/movimento";
-import { CONTEXTO, PREFIXO_GRUPO, tamanhoIlha, type Posicao, type Predio } from "@/lib/planta3d/layout";
+import type { GeoRef } from "@/lib/planta3d/geo";
+import { alturaDoPredio, CONTEXTO, PREFIXO_GRUPO, tamanhoIlha, type Posicao, type Predio } from "@/lib/planta3d/layout";
 import { corSituacao, lerPaletaPlanta, type PaletaPlanta } from "@/lib/planta3d/paleta";
 import type { AreaResumo, Forma } from "@/lib/planta3d/regras";
+
+import { ChaoSatelite, type EstadoSatelite } from "./ChaoSatelite";
 
 /**
  * Cena 3D da planta (three.js via @react-three/fiber, carregada só no cliente e só nesta aba). Visual isométrico claro
@@ -29,6 +32,10 @@ import type { AreaResumo, Forma } from "@/lib/planta3d/regras";
  * - rótulos em DOM por cima do canvas, reposicionados só quando a câmera mudou, sem sobreposição (o de maior prioridade
  *   fica) e escondidos enquanto a planta gira;
  * - controles de órbita do próprio three.js (sem o pacote drei).
+ *
+ * Vista de satélite (`satelite` = GEO_REF; pedido do usuário, 01/12/2026): o chão vira a foto da Esri (ChaoSatelite.tsx), o cenário
+ * desenhado (terreno, cerca, vias, árvores, calçadas e piso dos prédios) sai, e os prédios ganham a altura real (`altura` em
+ * lib/planta3d/layout.ts) em paredes translúcidas — as áreas continuam visíveis dentro deles — com a faixa no verde de marca no alto.
  */
 
 export type Comando = { n: number; tipo: "mais" | "menos" | "girar" | "geral" };
@@ -49,6 +56,10 @@ interface Props {
   /** mouse sobre uma área (ou saiu, null): a tela adianta o detalhe */
   aoPassar?: (area: string | null) => void;
   aoPerderContexto: () => void;
+  /** vista de satélite: o GEO_REF que liga a cena ao mapa (null = maquete) */
+  satelite?: GeoRef | null;
+  /** como anda o carregamento da imagem de satélite */
+  aoEstadoSatelite?: (e: EstadoSatelite) => void;
 }
 
 const FOV = 28;
@@ -88,7 +99,7 @@ export function Cena3d(props: Props) {
       // no meio do prédio, acima das paredes (no canto, prédios vizinhos disputavam o mesmo ponto da tela)
       const [x, z] = [p.x, p.z];
       // dois nomes se encostam na tela: fica o do prédio com áreas e, entre eles, o maior
-      return { id: `p:${p.galpao}`, x, y: ALTURA_PISO + ALTURA_PAREDE + 1.6, z, texto: p.nome, tipo: "predio" as const,
+      return { id: `p:${p.galpao}`, x, y: (props.satelite ? alturaDoPredio(p) : ALTURA_PISO + ALTURA_PAREDE) + 1.6, z, texto: p.nome, tipo: "predio" as const,
         prio: (comArea.has(p.galpao) ? 4 : 2) + (p.largura * p.profundidade) / 1e5 };
     });
     for (const nome of new Set([props.selecionada, sobre].filter((x): x is string => !!x))) {
@@ -98,7 +109,7 @@ export function Cena3d(props: Props) {
       out.push({ id: `i:${nome}`, x, y: 3.4, z, texto: a.nome, apoio: a.outras > 0 ? `+${a.outras} máq.` : undefined, tipo: "ilha", prio: nome === props.selecionada ? 10 : 9 });
     }
     return out;
-  }, [props.predios, props.ilhas, props.areas, props.selecionada, sobre]);
+  }, [props.predios, props.ilhas, props.areas, props.selecionada, sobre, props.satelite]);
   return (
     <div style={{ position: "absolute", inset: 0 }}>
       <Canvas
@@ -227,7 +238,10 @@ type Clique = (area: string) => (e: ThreeEvent<MouseEvent>) => void;
 function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: string | null) => string | null) => void; rotulos: Rotulo[]; mapa: MapaRotulos;
   camada: MutableRefObject<HTMLDivElement | null> }) {
   const { sobre, setSobre } = props;
-  const { predios, ilhas, areas, selecionada, foco, comando } = props;
+  const { predios, ilhas, areas, selecionada, foco, comando, satelite, aoEstadoSatelite } = props;
+  const [estadoSat, setEstadoSat] = useState<EstadoSatelite>("carregando");
+  const satPronto = !!satelite && estadoSat === "pronto";
+  const mudouEstadoSat = useCallback((e: EstadoSatelite) => { setEstadoSat(e); aoEstadoSatelite?.(e); }, [aoEstadoSatelite]);
   const [pal, setPal] = useState<PaletaPlanta>(() => lerPaletaPlanta());
   // tema do site (se um dia houver escuro): relê os tokens quando data-tema muda
   useEffect(() => {
@@ -270,7 +284,7 @@ function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: strin
     const direita = new Vector3().crossVectors(new Vector3(0, 1, 0), dir).normalize(), cima = new Vector3().crossVectors(dir, direita);
     let d = 10;
     const c = new Vector3();
-    for (const x of [-lx / 2, lx / 2]) for (const z of [-lz / 2, lz / 2]) for (const y of [0, ALTURA_PISO + ALTURA_PAREDE + 2]) {
+    for (const x of [-lx / 2, lx / 2]) for (const z of [-lz / 2, lz / 2]) for (const y of [0, (satelite ? 12 : ALTURA_PISO + ALTURA_PAREDE) + 2]) {
       c.set(x, y, z);
       const prof = c.dot(dir);
       d = Math.max(d, prof + Math.abs(c.dot(direita)) / th, prof + Math.abs(c.dot(cima)) / tv);
@@ -363,7 +377,7 @@ function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: strin
     });
   }), [ilhas, areas, foco, selecionada]);
 
-  const caixasFixas = useMemo(() => caixasDoCenario(predios, pal), [predios, pal]);
+  const caixasFixas = useMemo(() => caixasDoCenario(predios, pal, !!satelite), [predios, pal, satelite]);
   const arvores = useMemo(() => arvoresDoContexto(), []);
   const pinos = useMemo(() => {
     const out: ItemPino[] = [];
@@ -385,7 +399,7 @@ function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: strin
     // eslint-disable-next-line react-hooks/immutability
     gl.shadowMap.needsUpdate = true;
     invalidate();
-  }, [gl, invalidate, ilhas, predios, maquinas, pinos, pal, limites]);
+  }, [gl, invalidate, ilhas, predios, maquinas, pinos, pal, limites, caixasFixas]);
 
   const t = CONTEXTO.terreno;
   const tamChao = Math.max(limites.tam * 3, t.x2 - t.x1 + 200, t.z2 - t.z1 + 200);
@@ -403,13 +417,17 @@ function Conteudo(props: Props & { sobre: string | null; setSobre: (f: (s: strin
         shadow-camera-far={sombraTam * 4 + 200}
         target-position={[limites.cx, 0, limites.cz]}
       />
-      {/* chão */}
-      <mesh rotation-x={-Math.PI / 2} position={[limites.cx, -0.01, limites.cz]} receiveShadow raycast={SEM_RAIO}>
-        <planeGeometry args={[tamChao, tamChao]} />
-        <meshStandardMaterial color={pal.chao} />
-      </mesh>
-      <Arvores pontos={arvores} pal={pal} />
-      <Caixas itens={caixasFixas} />
+      {/* chão: o estilizado até a imagem de satélite chegar (e sempre na maquete) */}
+      {!satPronto && (
+        <mesh rotation-x={-Math.PI / 2} position={[limites.cx, -0.04, limites.cz]} receiveShadow raycast={SEM_RAIO}>
+          <planeGeometry args={[tamChao, tamChao]} />
+          <meshStandardMaterial color={pal.chao} />
+        </mesh>
+      )}
+      {satelite && <ChaoSatelite geo={satelite} predios={predios} aoEstado={mudouEstadoSat} />}
+      {!satelite && <Arvores pontos={arvores} pal={pal} />}
+      <Caixas itens={caixasFixas.solidas} />
+      {caixasFixas.vidro.length > 0 && <Caixas itens={caixasFixas.vidro} vidro />}
 
       {/* o ponto "Outros": disco no semáforo das áreas juntas, anel e pino */}
       {predios.filter((p) => p.ponto).map((p) => {
@@ -477,9 +495,27 @@ function arvoresDoContexto(): [number, number][] {
 interface ItemCaixa { x: number; y: number; z: number; lx: number; ly: number; lz: number; giro: number; cor: string }
 const CUBO = new BoxGeometry(1, 1, 1);
 
-/** Todas as caixas do cenário: terreno, cerca e vias (CONTEXTO) e, por prédio, calçada, piso, paredes e a faixa no verde de marca. */
-function caixasDoCenario(predios: Predio[], pal: PaletaPlanta): ItemCaixa[] {
-  const out: ItemCaixa[] = [];
+/**
+ * Todas as caixas do cenário: terreno, cerca e vias (CONTEXTO) e, por prédio, calçada, piso, paredes e a faixa no verde de marca.
+ * Com o satélite: só os prédios, com a altura real — paredes translúcidas (`vidro`) e a faixa de marca no alto (a foto já mostra
+ * terreno, vias e telhados).
+ */
+function caixasDoCenario(predios: Predio[], pal: PaletaPlanta, satelite = false): { solidas: ItemCaixa[]; vidro: ItemCaixa[] } {
+  const out: ItemCaixa[] = [], vidro: ItemCaixa[] = [];
+  if (satelite) {
+    for (const p of predios.filter((x) => !x.ponto)) {
+      const w = p.largura, d = p.profundidade, giro = rad(-p.rotacao), h = alturaDoPredio(p);
+      const local = (lista: ItemCaixa[], lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, cor: string) => {
+        const [x, z] = noMundo(p.x, p.z, lx, lz, p.rotacao);
+        lista.push({ x, y: ly, z, lx: sx, ly: sy, lz: sz, giro, cor });
+      };
+      for (const [x, z, lx, lz] of [[0, -d / 2, w, ESPESSURA], [0, d / 2, w, ESPESSURA], [-w / 2, 0, ESPESSURA, d], [w / 2, 0, ESPESSURA, d]] as const) {
+        local(vidro, x, h / 2, z, lx, h, lz, p.hibernado ? pal.parede : pal.piso);
+        local(out, x, h + 0.2, z, lx + 0.04, 0.4, lz + 0.04, p.apoio || p.hibernado ? pal.paredeTopo : pal.marca);
+      }
+    }
+    return { solidas: out, vidro };
+  }
   const faixa = (x1: number, z1: number, x2: number, z2: number, cor: string, y = 0.03, altura = 0.04) =>
     out.push({ x: (x1 + x2) / 2, y: y + altura / 2, z: (z1 + z2) / 2, lx: x2 - x1, ly: altura, lz: z2 - z1, giro: 0, cor });
   const t = CONTEXTO.terreno, e = 0.25, h = 0.9;
@@ -506,12 +542,15 @@ function caixasDoCenario(predios: Predio[], pal: PaletaPlanta): ItemCaixa[] {
       local(x, ALTURA_PISO + ALTURA_PAREDE + 0.18, z, lx + 0.02, 0.36, lz + 0.02, p.apoio || p.hibernado ? pal.paredeTopo : pal.marca);
     }
   }
-  return out;
+  return { solidas: out, vidro };
 }
 
-function Caixas({ itens }: { itens: ItemCaixa[] }) {
+/** Paredes translúcidas da vista de satélite: as áreas e as máquinas aparecem através delas. */
+const OPACIDADE_VIDRO = 0.3;
+
+function Caixas({ itens, vidro = false }: { itens: ItemCaixa[]; vidro?: boolean }) {
   const ref = useRef<InstancedMesh>(null);
-  const mat = useMemo(() => new MeshStandardMaterial(), []);
+  const mat = useMemo(() => (vidro ? new MeshStandardMaterial({ transparent: true, opacity: OPACIDADE_VIDRO, depthWrite: false }) : new MeshStandardMaterial()), [vidro]);
   useEffect(() => () => mat.dispose(), [mat]);
   const { invalidate } = useThree();
   useLayoutEffect(() => {
@@ -528,7 +567,7 @@ function Caixas({ itens }: { itens: ItemCaixa[] }) {
     mesh.computeBoundingSphere();
     invalidate();
   }, [itens, invalidate]);
-  return <instancedMesh key={itens.length} ref={ref} args={[CUBO, mat, Math.max(itens.length, 1)]} castShadow receiveShadow raycast={SEM_RAIO} />;
+  return <instancedMesh key={itens.length} ref={ref} args={[CUBO, mat, Math.max(itens.length, 1)]} castShadow={!vidro} receiveShadow={!vidro} raycast={SEM_RAIO} />;
 }
 
 // ----------------------------------------------------------------------------

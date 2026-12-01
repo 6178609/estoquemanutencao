@@ -1,3 +1,4 @@
+import { CENTRO_FABRICA, type GeoRef, validarGeoRef } from "./geo";
 import { SEM_GALPAO, type AreaResumo } from "./regras";
 
 /**
@@ -30,6 +31,8 @@ export interface Predio {
   membroDe?: string;
   /** ponto "Outros": um pino que junta as áreas sem prédio (o que não foi contemplado) */
   ponto?: boolean;
+  /** altura real do prédio em metros (usada na vista de satélite; ver ALTURA_PADRAO) */
+  altura?: number;
 }
 export interface Posicao { area: string; /** chave do prédio */ galpao: string; x: number; z: number; largura: number; profundidade: number; rotacao: number }
 
@@ -58,21 +61,53 @@ export const SEM_PREDIO = "Sem prédio definido";
  *   sudoeste do terreno); ao clicar, o painel mostra essas áreas agregadas.
  */
 export const PREDIOS_CONFIG: Predio[] = [
-  { galpao: "GAL1", nome: "Galpão 1", x: -36, z: -21, largura: 30, profundidade: 79, rotacao: 0, localizacoes: ["GAL1"] },
-  { galpao: "GAL2", nome: "Galpão 2", x: 1, z: -36, largura: 42, profundidade: 42, rotacao: 0, localizacoes: ["GAL2"] },
-  { galpao: "GAL3", nome: "Galpão 3 (metade do Galpão 2)", x: 1, z: 5, largura: 42, profundidade: 39, rotacao: 0, localizacoes: ["GAL3"] },
-  { galpao: "ALMOX", nome: "Almoxarifado", x: 31, z: -15, largura: 18, profundidade: 80, rotacao: 0, palavras: ["ALMOX"] },
-  { galpao: "FASE1", nome: "Fase 1 (anexo hibernado)", x: 62, z: 14, largura: 44, profundidade: 138, rotacao: 0, hibernado: true },
-  { galpao: "ETE", nome: "ETE (tratamento de efluentes)", x: 29, z: -85, largura: 40, profundidade: 40, rotacao: 0, palavras: ["ETE", "EFLUENTE", "TRATAMENTO"] },
-  { galpao: "RESIDUOS", nome: "Resíduos + Dry Blend", x: 61, z: -85, largura: 24, profundidade: 60, rotacao: 0, palavras: ["DRY BLEND", "RESIDUO"] },
-  { galpao: "GERADOR", nome: "Gerador e subestação", x: -72, z: -74, largura: 35, profundidade: 32, rotacao: 0, palavras: ["GERADOR", "SUBESTA", "ENERGIA"] },
-  { galpao: "UTIL", nome: "Utilidades", x: -60, z: -18, largura: 16, profundidade: 75, rotacao: 0, localizacoes: ["UTIL"] },
-  { galpao: "UTIL-2", nome: "Utilidades", x: -37, z: 34, largura: 20, profundidade: 10, rotacao: 0, membroDe: "UTIL" },
-  { galpao: "UTIL-3", nome: "Utilidades", x: -19, z: 41, largura: 11, profundidade: 14, rotacao: 0, membroDe: "UTIL" },
-  { galpao: "ADMIN", nome: "Anexos (ADM)", x: -22, z: -71, largura: 54, profundidade: 18, rotacao: 0, localizacoes: ["ADMIN"] },
-  { galpao: "ADMIN-2", nome: "Anexos (ADM)", x: -93, z: 26, largura: 23, profundidade: 13, rotacao: 0, membroDe: "ADMIN" },
+  { galpao: "GAL1", nome: "Galpão 1", x: -36, z: -21, largura: 30, profundidade: 79, rotacao: 0, altura: 12, localizacoes: ["GAL1"] },
+  { galpao: "GAL2", nome: "Galpão 2", x: 1, z: -36, largura: 42, profundidade: 42, rotacao: 0, altura: 12, localizacoes: ["GAL2"] },
+  { galpao: "GAL3", nome: "Galpão 3 (metade do Galpão 2)", x: 1, z: 5, largura: 42, profundidade: 39, rotacao: 0, altura: 12, localizacoes: ["GAL3"] },
+  { galpao: "ALMOX", nome: "Almoxarifado", x: 31, z: -15, largura: 18, profundidade: 80, rotacao: 0, altura: 10, palavras: ["ALMOX"] },
+  { galpao: "FASE1", nome: "Fase 1 (anexo hibernado)", x: 62, z: 14, largura: 44, profundidade: 138, rotacao: 0, altura: 12, hibernado: true },
+  { galpao: "ETE", nome: "ETE (tratamento de efluentes)", x: 29, z: -85, largura: 40, profundidade: 40, rotacao: 0, altura: 6, palavras: ["ETE", "EFLUENTE", "TRATAMENTO"] },
+  { galpao: "RESIDUOS", nome: "Resíduos + Dry Blend", x: 61, z: -85, largura: 24, profundidade: 60, rotacao: 0, altura: 9, palavras: ["DRY BLEND", "RESIDUO"] },
+  { galpao: "GERADOR", nome: "Gerador e subestação", x: -72, z: -74, largura: 35, profundidade: 32, rotacao: 0, altura: 6, palavras: ["GERADOR", "SUBESTA", "ENERGIA"] },
+  { galpao: "UTIL", nome: "Utilidades", x: -60, z: -18, largura: 16, profundidade: 75, rotacao: 0, altura: 7, localizacoes: ["UTIL"] },
+  { galpao: "UTIL-2", nome: "Utilidades", x: -37, z: 34, largura: 20, profundidade: 10, rotacao: 0, altura: 5, membroDe: "UTIL" },
+  { galpao: "UTIL-3", nome: "Utilidades", x: -19, z: 41, largura: 11, profundidade: 14, rotacao: 0, altura: 5, membroDe: "UTIL" },
+  { galpao: "ADMIN", nome: "Anexos (ADM)", x: -22, z: -71, largura: 54, profundidade: 18, rotacao: 0, altura: 5, localizacoes: ["ADMIN"] },
+  { galpao: "ADMIN-2", nome: "Anexos (ADM)", x: -93, z: 26, largura: 23, profundidade: 13, rotacao: 0, altura: 4, membroDe: "ADMIN" },
   { galpao: "OUTROS", nome: "Outros", x: -100, z: 72, largura: 8, profundidade: 8, rotacao: 0, ponto: true },
 ];
+
+/**
+ * Alturas reais (vista de satélite, pedido do usuário em 01/12/2026), estimadas pelo tipo de prédio — editáveis em "Editar planta":
+ * galpões de produção e a Fase 1 12 m (pé-direito de 10–14 m), almoxarifado 10 m, Resíduos + Dry Blend 9 m, Utilidades 7 m
+ * (os anexos dela 5 m), ETE e gerador 6 m (tanques e casa de força), anexos administrativos 4–5 m. Na maquete (sem satélite)
+ * as paredes continuam baixas (1,8 m), para as áreas aparecerem dentro dos prédios.
+ */
+export const ALTURA_PADRAO = 8;
+export const LIMITES_ALTURA = { min: 2, max: 40 } as const;
+export const alturaDoPredio = (p: Pick<Predio, "altura">) => p.altura ?? ALTURA_PADRAO;
+
+/**
+ * GEO_REF — liga o desenho (metros da cena) ao mapa (imagem de satélite, lib/planta3d/geo.ts). Estimativa inicial: a origem
+ * (0, 0) da cena é o ponto (238, 260) do print do usuário, cujo centro (≈ 238, 262) fica em lat −7,140516, lon −34,9888545;
+ * norte para cima (rotação 0) e 1 metro da cena = 1 metro real (o print foi lido a 0,5 m/px — escala ainda a calibrar).
+ * O ajuste fino é feito em "Editar planta" → "Alinhar ao satélite" (arrastar, escala e rotação), gravado em planta_3d.json
+ * na chave `geo:ref` (validada por `validarGeoRef`: origem a até 400 m do centro, escala 0,5–2, rotação ±180°).
+ */
+export const GEO_REF: GeoRef = { lat: CENTRO_FABRICA.lat, lon: CENTRO_FABRICA.lon, escala: 1, rotacao: 0 };
+/** Chaves de georreferência no planta_3d.json (não são áreas nem prédios). */
+export const PREFIXO_GEO = "geo:";
+export const CHAVE_GEO = "geo:ref";
+
+/** GEO_REF final: o gravado em planta_3d.json (se válido) ou o padrão acima. */
+export function geoRefFinal(salvos?: Record<string, unknown> | null): GeoRef {
+  return (salvos && validarGeoRef(salvos[CHAVE_GEO])) || GEO_REF;
+}
+
+/** Só as posições de ilhas do planta_3d.json (sem prédios `galpao:` e sem georreferência `geo:`). */
+export function salvosDasIlhas(salvos?: Record<string, unknown> | null): Record<string, unknown> | null {
+  return salvos ? Object.fromEntries(Object.entries(salvos).filter(([k]) => !k.startsWith(PREFIXO_GALPAO) && !k.startsWith(PREFIXO_GEO))) : null;
+}
 
 /** Palavra-chave casa no nome da área: sem acento, maiúsculas, palavra inteira no começo ("ETE" não casa "PALETE"). */
 function temPalavra(nome: string, chaveP: string): boolean {
@@ -227,15 +262,16 @@ export function prediosFinais(salvos?: Record<string, unknown> | null, config: P
     const galpao = k.slice(PREFIXO_GALPAO.length).toUpperCase();
     if (oculto(salvos![k])) { juntos.delete(galpao); continue; }
     const p = validarPredio({ ...(salvos![k] as object), galpao });
-    if (p) juntos.set(p.galpao, p);
+    // prédio gravado antes da altura existir herda a altura da configuração
+    const altura = p?.altura ?? juntos.get(galpao)?.altura;
+    if (p) juntos.set(p.galpao, altura != null ? { ...p, altura } : p);
   }
   return [...juntos.values()];
 }
 
 /** Layout final: prédios finais, grade das ilhas dentro deles, e as ilhas gravadas por cima. */
 export function layoutFinal(areas: AreaGrade[], salvos?: Record<string, unknown> | null, config: Predio[] = PREDIOS_CONFIG) {
-  return aplicarSalvos(montarLayout(areas, prediosFinais(salvos, config)),
-    salvos ? Object.fromEntries(Object.entries(salvos).filter(([k]) => !k.startsWith(PREFIXO_GALPAO))) : null);
+  return aplicarSalvos(montarLayout(areas, prediosFinais(salvos, config)), salvosDasIlhas(salvos));
 }
 
 /** Limites de uma gravação (o cadastro inteiro é reescrito a cada "Salvar"). */
@@ -282,7 +318,7 @@ export function validarPosicao(v: unknown): Posicao | null {
   const o = v as Record<string, unknown>;
   const area = limpa(o.area).toUpperCase();
   const galpao = limpa(o.galpao).toUpperCase();
-  if (!area || area.length > 120 || galpao.length > 60 || area.startsWith(PREFIXO_GALPAO.toUpperCase())) return null;
+  if (!area || area.length > 120 || galpao.length > 60 || area.startsWith(PREFIXO_GALPAO.toUpperCase()) || area.startsWith(PREFIXO_GEO.toUpperCase())) return null;
   const [x, z, largura, profundidade, rotacao] = ["x", "z", "largura", "profundidade", "rotacao"].map((k) => numero(o, k));
   if (![x, z, largura, profundidade].every(Number.isFinite)) return null;
   const L = LIMITES_POSICAO;
@@ -305,8 +341,10 @@ export function validarPredio(v: unknown): Predio | null {
   if (Math.abs(x) > L.coord || Math.abs(z) > L.coord || largura < 5 || profundidade < 5 || largura > L.maxPredio || profundidade > L.maxPredio) return null;
   const lista = (k: string) => (Array.isArray(o[k]) ? [...new Set((o[k] as unknown[]).map((x) => limpa(x).toUpperCase()).filter((x) => x && x.length <= 60))].slice(0, 30) : []);
   const localizacoes = lista("localizacoes"), palavras = lista("palavras");
+  const alt = numero(o, "altura");
+  const altura = Number.isFinite(alt) && o.altura != null && o.altura !== "" ? Math.round(Math.min(LIMITES_ALTURA.max, Math.max(LIMITES_ALTURA.min, alt)) * 2) / 2 : null;
   return { galpao, nome, x: encaixar(x), z: encaixar(z), largura: encaixar(largura), profundidade: encaixar(profundidade), rotacao: rot90(rotacao),
-    ...(localizacoes.length ? { localizacoes } : {}), ...(palavras.length ? { palavras } : {}),
+    ...(localizacoes.length ? { localizacoes } : {}), ...(palavras.length ? { palavras } : {}), ...(altura != null ? { altura } : {}),
     ...(o.hibernado === true ? { hibernado: true } : {}), ...(o.apoio === true ? { apoio: true } : {}), ...(o.ponto === true ? { ponto: true } : {}),
     ...(limpa(o.membroDe) ? { membroDe: limpa(o.membroDe).toUpperCase().slice(0, 60) } : {}) };
 }
