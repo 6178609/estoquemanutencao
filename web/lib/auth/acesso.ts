@@ -12,6 +12,12 @@ import { ABAS_EXCLUIDAS, TODAS } from "../navegacao";
 export const FUNCOES: Record<string, string> = { lider: "Líder de manutenção", analista: "Analista", manutentor: "Manutentor", terceiro: "Terceiro" };
 export const PERFIS: Record<string, string> = { admin: "Administrador", editor: "Editor", leitor: "Leitor" };
 const FUNCOES_ACESSO_TOTAL = new Set(["lider", "analista"]);
+/**
+ * Função/perfil conhecidos, só pelas chaves próprias da tabela: `"constructor" in FUNCOES` é true (vem do protótipo) e o
+ * pedido de acesso público gravava "constructor", "toString"… como função. Testado em testes/seguranca.test.ts.
+ */
+export const funcaoValida = (f: unknown): f is string => typeof f === "string" && Object.hasOwn(FUNCOES, f);
+export const perfilValido = (p: unknown): p is string => typeof p === "string" && Object.hasOwn(PERFIS, p);
 /** Abas do "Padrão da função" de Manutentor, Terceiro e conta antiga sem função (não administradora). */
 export const ABAS_BASICAS = new Set(["estoque", "suporte"]);
 /**
@@ -62,7 +68,7 @@ export function abasPersonalizadas(u: Usuario | null): Set<string> | null {
 /** Abas do "Padrão da função" (quando não há lista própria). */
 export function abasPadrao(u: Usuario | null): Set<string> {
   if (!u) return new Set();
-  const todas = u.funcao && u.funcao in FUNCOES ? FUNCOES_ACESSO_TOTAL.has(u.funcao) : u.perfil === "admin";
+  const todas = u.funcao && funcaoValida(u.funcao) ? FUNCOES_ACESSO_TOTAL.has(u.funcao) : u.perfil === "admin";
   return new Set(todas ? TODAS : ABAS_BASICAS);
 }
 

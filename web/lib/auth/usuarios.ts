@@ -2,7 +2,7 @@ import "server-only";
 
 import { gravarCadastroLote, lerCadastro } from "../dados/cadastros";
 import { fonte } from "../dados/fonte";
-import { acessoTotal, ehAdmin, erroAdminSoEstoque, FUNCOES, FUNCOES_SO_ESTOQUE, PERFIS, type Usuario } from "./acesso";
+import { acessoTotal, ehAdmin, erroAdminSoEstoque, FUNCOES_SO_ESTOQUE, funcaoValida, perfilValido, type Usuario } from "./acesso";
 import { limparNome, validarEmailObrigatorio, validarNomeCompleto } from "./atualizacaoDados";
 import { confere, gerarHash, normalizarLogin, validarEmail, validarLogin, validarSenha } from "./senha";
 
@@ -93,7 +93,7 @@ export async function criarUsuario(por: string, d: DadosNovo): Promise<string> {
   const login = normalizarLogin(d.login);
   const us = await usuarios();
   const erro = validarLogin(login) || validarSenha(d.senha) || validarEmail(d.email ?? "") || (!d.nome.trim() ? "Informe o nome." : "")
-    || (!(d.funcao in FUNCOES) ? "Escolha a função." : "") || (!((d.perfil || "") in PERFIS) ? "Escolha o perfil." : "")
+    || (!funcaoValida(d.funcao) ? "Escolha a função." : "") || (!perfilValido(d.perfil) ? "Escolha o perfil." : "")
     || (FUNCOES_SO_ESTOQUE.has(d.funcao) && d.perfil === "admin" ? erroAdminSoEstoque(d.funcao) : "")
     || (login in us ? "Esse usuário já existe." : "");
   if (erro) return erro;
@@ -118,11 +118,11 @@ export async function editarUsuario(eu: Usuario, alvo: string, e: Edicao): Promi
   const admins = adminsAtivos(us);
   const unicoAdmin = admins.includes(alvo) && admins.length === 1;
   const novoLogin = normalizarLogin(e.novoLogin || alvo);
-  const depois: Usuario = { login: novoLogin, perfil: d.perfil, funcao: e.funcao in FUNCOES ? e.funcao : d.funcao,
+  const depois: Usuario = { login: novoLogin, perfil: d.perfil, funcao: funcaoValida(e.funcao) ? e.funcao : d.funcao,
     ...(e.abas ? { abas: e.abas } : {}) };
   let erro = (e.novaSenha ? validarSenha(e.novaSenha) : "") || validarEmail(e.email ?? "")
-    || (!(e.funcao in FUNCOES) && (d.funcao || "") in FUNCOES ? "Escolha a função." : "")
-    || (!(e.perfil in PERFIS) ? "Escolha o perfil." : "")
+    || (!funcaoValida(e.funcao) && funcaoValida(d.funcao) ? "Escolha a função." : "")
+    || (!perfilValido(e.perfil) ? "Escolha o perfil." : "")
     || (FUNCOES_SO_ESTOQUE.has(depois.funcao || "") && (unicoAdmin ? d.perfil : e.perfil) === "admin" ? erroAdminSoEstoque(depois.funcao || "") : "");
   if (!erro && novoLogin !== alvo) erro = validarLogin(novoLogin) || (novoLogin in us ? "Já existe um usuário com esse NP." : "");
   if (!erro && alvo === eu.login && acessoTotal({ login: alvo, ...d }) && !acessoTotal(depois))
@@ -131,7 +131,7 @@ export async function editarUsuario(eu: Usuario, alvo: string, e: Edicao): Promi
   const base = semMeta(d);
   delete base.abas;
   if (e.email !== undefined) delete base.email;
-  const terceiro = (e.funcao in FUNCOES ? e.funcao : d.funcao) === "terceiro";
+  const terceiro = (funcaoValida(e.funcao) ? e.funcao : d.funcao) === "terceiro";
   if (terceiro || e.aprovaAlmox !== undefined) delete base.aprova_almox;
   if (terceiro || e.aprovaPcm !== undefined) delete base.aprova_pcm;
   const dados: Registro = {
@@ -140,7 +140,7 @@ export async function editarUsuario(eu: Usuario, alvo: string, e: Edicao): Promi
     ...(e.email?.trim() ? { email: e.email.trim().toLowerCase() } : {}),
     ...(!terceiro && e.aprovaAlmox ? { aprova_almox: true } : {}),
     ...(!terceiro && e.aprovaPcm ? { aprova_pcm: true } : {}),
-    ...(e.funcao in FUNCOES ? { funcao: e.funcao } : {}),
+    ...(funcaoValida(e.funcao) ? { funcao: e.funcao } : {}),
     perfil: unicoAdmin ? d.perfil : e.perfil,
     ativo: unicoAdmin || alvo === eu.login ? true : e.ativo,
   };

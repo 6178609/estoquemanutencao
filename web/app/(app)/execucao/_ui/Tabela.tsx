@@ -10,6 +10,7 @@ import { CampoBusca, MultiEscolha } from "@/components/Filtros";
 import { cor as corDe, type Cor } from "@/components/graficos";
 import { casaBusca, normalizarBusca } from "@/lib/dados/texto";
 import { dataBr } from "@/lib/wcm/util";
+import { celulaSegura } from "@/lib/exportacao/csv";
 
 /**
  * Tabela das telas de execução, HH, preditiva e AF: busca, filtros por valor (facetas), alternâncias, ordenação pelo
@@ -64,7 +65,7 @@ function comparar(a: Celula, b: Celula): number {
 }
 
 export function baixarCsv(arquivo: string, colunas: Coluna[], linhas: Linha[]) {
-  const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const esc = (v: unknown) => `"${celulaSegura(String(v ?? "")).replaceAll('"', '""')}"`;
   const valor = (c: Coluna, v: Celula) => (typeof v === "number" && c.tipo !== "data" ? String(v).replace(".", ",") : formatarCelula(c, v));
   const corpo = [colunas.map((c) => esc(c.rotulo)).join(";"), ...linhas.map((l) => colunas.map((c) => esc(valor(c, l[c.id]))).join(";"))];
   const blob = new Blob(["﻿" + corpo.join("\r\n")], { type: "text/csv;charset=utf-8" });

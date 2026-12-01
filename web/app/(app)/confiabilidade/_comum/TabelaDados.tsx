@@ -8,6 +8,7 @@ import { CampoBusca } from "@/components/Filtros";
 import { casaBusca, normalizarBusca } from "@/lib/dados/texto";
 import { brl } from "@/lib/formato";
 import { dataBr } from "@/lib/wcm/util";
+import { celulaSegura } from "@/lib/exportacao/csv";
 
 /**
  * Tabela de dados das abas Confiabilidade / Custos / Mão de obra: ordena pelo cabeçalho, busca (todos os termos),
@@ -41,7 +42,7 @@ function formatarCelula(v: Celula, f: FormatoCol = "texto"): string {
 const numerica = (f?: FormatoCol) => !!f && f !== "texto" && f !== "codigo";
 
 function baixarCsv(nome: string, colunas: Coluna[], linhas: Celula[][]) {
-  const esc = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const esc = (v: unknown) => `"${celulaSegura(String(v ?? "")).replaceAll('"', '""')}"`;
   const cel = (v: Celula, f?: FormatoCol) => (v == null ? "" : typeof v === "number"
     ? f === "data" ? dataBr(v) : String(Math.round(v * 100) / 100).replace(".", ",") : v);
   const txt = [colunas.map((c) => esc(c.rotulo)).join(";"), ...linhas.map((l) => l.map((v, j) => esc(cel(v, colunas[j]?.formato))).join(";"))];

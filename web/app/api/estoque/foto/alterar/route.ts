@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { autorizar } from "@/lib/auth/sessao";
 import { FonteErro } from "@/lib/dados/fonte";
 import { alterarFotoMaterial, materialNoEstoque, materialValido } from "@/lib/dados/fotos";
+import { lerJsonLimitado } from "@/lib/corpoLimitado";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,10 @@ export async function POST(req: NextRequest) {
   if (origem && origem !== req.nextUrl.origin) return NextResponse.json({ erro: "Origem não permitida." }, { status: 403 });
   const u = await autorizar("estoque");
   if (!u) return NextResponse.json({ erro: "Sem acesso ao Estoque." }, { status: 403 });
-  let corpo: { material?: unknown; acao?: unknown; foto?: unknown };
-  try {
-    corpo = await req.json();
-  } catch {
-    return NextResponse.json({ erro: "Pedido inválido." }, { status: 400 });
-  }
+  // corpo pequeno: no máximo 16 kB (um JSON gigante não chega a ser lido inteiro)
+  const lido = await lerJsonLimitado(req, 16_000);
+  if (!lido.ok) return NextResponse.json({ erro: lido.grande ? "Pedido grande demais." : "Pedido inválido." }, { status: lido.grande ? 413 : 400 });
+  const corpo = (lido.json && typeof lido.json === "object" ? lido.json : {}) as { material?: unknown; acao?: unknown; foto?: unknown };
   const material = typeof corpo.material === "string" ? corpo.material.trim() : "";
   const acao = corpo.acao;
   const foto = typeof corpo.foto === "string" ? corpo.foto : "";

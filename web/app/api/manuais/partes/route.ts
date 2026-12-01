@@ -4,6 +4,7 @@ import { cancelarManualEmPartes, concluirManualEmPartes, enviarParteManual, inic
 import { FonteErro } from "@/lib/dados/fonte";
 import { podeIniciarEnvio } from "@/lib/dados/manuaisPartes";
 import { quemEditaEquipamentos } from "@/lib/auth/editor";
+import { lerJsonLimitado } from "@/lib/corpoLimitado";
 
 export const dynamic = "force-dynamic";
 // iniciar varre envios abandonados (apaga partes); dá folga ao prazo
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
 
 /** Corpo em JSON (objeto); pedido ruim vira objeto vazio e a validação diz o que falta. */
 async function lerCorpo(req: NextRequest): Promise<Record<string, unknown>> {
-  const j = await req.json().catch(() => null);
+  const lido = await lerJsonLimitado(req, 64_000);
+  const j = lido.ok ? lido.json : null;
   return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : {};
 }

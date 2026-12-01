@@ -166,13 +166,19 @@ export async function exigir(aba?: string): Promise<UsuarioSessao> {
     const volta = caminhoDeVolta((await headers()).get(CABECALHO_CAMINHO));
     redirect(volta && volta !== "/" ? `/entrar?${PARAM_VOLTA}=${encodeURIComponent(volta)}` : "/entrar");
   }
+  // senha provisória: nenhuma aba (página nem ação de tela) responde até trocar a senha — a tela de troca fica no layout
+  if (aba && u.trocarSenha && !u.demo) redirect("/conta");
   if (aba && !podeVer(u, aba)) redirect("/");
   return u;
 }
 
-/** Para rotas de API e ações: null se não pode (a rota responde 401/403). */
+/**
+ * Para rotas de API e ações: null se não pode (a rota responde 401/403). Com a senha provisória (troca obrigatória,
+ * senha criada ou redefinida pelo administrador) nenhuma rota de aba responde: só a troca da senha (Minha conta) e sair —
+ * a tela de troca obrigatória não bastava, as rotas aceitavam a sessão.
+ */
 export async function autorizar(aba: string, editar = false): Promise<UsuarioSessao | null> {
   const u = await usuarioAtual();
-  if (!u || !podeVer(u, aba) || (editar && !podeEditar(u))) return null;
+  if (!u || (u.trocarSenha && !u.demo) || !podeVer(u, aba) || (editar && !podeEditar(u))) return null;
   return u;
 }

@@ -34,7 +34,7 @@ export async function salvarMetas(mudancas: Record<string, number | null>): Prom
   if (!u) return NEGADO;
   const itens: Record<string, Record<string, unknown>> = {};
   for (const [id, v] of Object.entries(mudancas ?? {})) {
-    if (!ind.POR_ID[id]) return { erro: `Indicador desconhecido: ${id}.`, ok: "" };
+    if (!Object.hasOwn(ind.POR_ID, id)) return { erro: `Indicador desconhecido: ${id}.`, ok: "" };
     if (v !== null && !numeroValido(v)) return { erro: `Meta inválida em ${ind.POR_ID[id].nome}.`, ok: "" };
     itens[id] = { meta: v === null ? "" : v };
   }

@@ -126,7 +126,7 @@ export interface CamposSolicitacao { tipo: TipoSolicitacao; codigo: string; quan
 /** Solicitação: o código só pode faltar em "item que deveria estar" (aí a observação descreve o item). */
 export function validarSolicitacao(e: EntradaSolicitacao, armario: Pick<Armario, "itens"> | null): { erro: string } | { campos: CamposSolicitacao } {
   const tipo = txt(e.tipo, 20);
-  if (!(tipo in TIPOS_SOLICITACAO)) return { erro: "Escolha o tipo da solicitação." };
+  if (!Object.hasOwn(TIPOS_SOLICITACAO, tipo)) return { erro: "Escolha o tipo da solicitação." };
   const codigo = normalizarCodigo(e.codigo);
   if (codigo && !codigoValido(codigo)) return { erro: "Código do material: até 40 letras ou números." };
   if (!codigo && tipo !== "faltando") return { erro: "Informe o código do material." };
@@ -296,7 +296,7 @@ export function movimentoDe(id: string, v: unknown): Movimento | null {
   return {
     id, tipo: v.tipo as TipoMovimento, armario, em: txt(v.em, 40), por: txt(v.por, 80), porNome: txt(v.porNome, 120),
     codigo: normalizarCodigo(v.codigo), quantidade: r2(q), ordem: normalizarOrdem(v.ordem), turno: txt(v.turno, 40),
-    uso: txt(v.uso, 500), observacao: txt(v.observacao, 500), tipoSolicitacao: ts in TIPOS_SOLICITACAO ? ts as TipoSolicitacao : "",
+    uso: txt(v.uso, 500), observacao: txt(v.observacao, 500), tipoSolicitacao: Object.hasOwn(TIPOS_SOLICITACAO, ts) ? ts as TipoSolicitacao : "",
     foto: fotoDe(v.foto), fechadaEm: txt(v.fechadaEm, 40), fechadaPor: txt(v.fechadaPor, 120),
     origem: v.tipo !== "retirada" ? "" : v.origem === "validacao" ? "validacao" : "qr",
   };

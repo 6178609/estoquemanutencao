@@ -1,3 +1,5 @@
+import { celulaSegura } from "../exportacao/csv";
+
 /**
  * Pedidos de cadastro de material — só as regras (sem gravar nada); a gravação fica em lib/cadastroMaterial/dados.ts.
  *
@@ -167,8 +169,6 @@ const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 1
 /** Planilha (CSV, ; e BOM para o Excel) dos pedidos. */
 export function csvPedidos(ps: Pedido[]): string {
   const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
-  // texto que começa com = + - @ vira fórmula no Excel: neutraliza
-  const seguro = (v: string) => (/^[=+\-@]/.test(v) ? `'${v}` : v);
   const cab = ["Lançado em", "Lançado por", "Descrição", "Número SAP", "Equipamento (tag)", "Equipamento", "Observação",
     "Situação", "Última etapa", "Última etapa por", "Motivo"];
   const linhas = ps.map((p) => {
@@ -177,5 +177,5 @@ export function csvPedidos(ps: Pedido[]): string {
     return [dataBr(p.criadoEm), p.criadoPor, p.descricao, p.sap, p.equipamento.tag, p.equipamento.nome, p.observacao,
       p.situacao, ult ? dataBr(ult.em) : "", ult?.por ?? "", ultRecusa?.motivo ?? ""];
   });
-  return "﻿" + [cab, ...linhas].map((l) => l.map((v) => esc(seguro(v))).join(";")).join("\r\n");
+  return "﻿" + [cab, ...linhas].map((l) => l.map((v) => esc(celulaSegura(v))).join(";")).join("\r\n");
 }

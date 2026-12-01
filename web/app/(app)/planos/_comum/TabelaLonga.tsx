@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { Copy, Download } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { celulaSegura } from "@/lib/exportacao/csv";
 
 /**
  * Tabela longa com rolagem virtual (só as linhas visíveis vão para o DOM) e "Baixar CSV" — para listas de algumas
@@ -16,7 +17,7 @@ interface Coluna { titulo: string; largura?: number; flex?: boolean; num?: boole
 const texto = (c: Celula) => (c == null ? "" : typeof c === "object" ? c.t : typeof c === "number" ? c.toLocaleString("pt-BR") : c);
 
 function baixarCsv(nome: string, colunas: string[], linhas: Celula[][]) {
-  const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+  const esc = (v: string) => `"${celulaSegura(v).replaceAll('"', '""')}"`;
   const corpo = linhas.map((l) => l.map((c) => esc(typeof c === "number" ? String(c).replace(".", ",") : texto(c))).join(";"));
   const blob = new Blob(["﻿" + [colunas.map(esc).join(";"), ...corpo].join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { registrar } from "@/lib/auditoria";
-import { ehAdmin, FUNCOES } from "@/lib/auth/acesso";
+import { ehAdmin, funcaoValida } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
 import { aprovar, recusar } from "@/lib/auth/solicitacoes";
 import { criarUsuario, editarUsuario, excluirUsuario } from "@/lib/auth/usuarios";
@@ -41,7 +41,7 @@ export async function acaoEditarUsuario(_: EstadoUsuario, f: FormData): Promise<
   const funcao = campo(f, "funcao");
   const abas = escolher ? f.getAll("abas").map(String).filter((a) => TODAS.includes(a)) : null;
   const r = await editarUsuario(eu, alvo, {
-    novoLogin: campo(f, "novo_login"), nome: campo(f, "nome"), funcao: funcao in FUNCOES ? funcao : "",
+    novoLogin: campo(f, "novo_login"), nome: campo(f, "nome"), funcao: funcaoValida(funcao) ? funcao : "",
     perfil: campo(f, "perfil"), ativo: f.get("ativo") === "on", novaSenha: campo(f, "nova_senha"), email: campo(f, "email"),
     abas, aprovaAlmox: f.get("aprova_almox") === "on", aprovaPcm: f.get("aprova_pcm") === "on",
   });
