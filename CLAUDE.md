@@ -33,6 +33,9 @@
 - Nunca commitar dados da empresa: exports do SAP (xlsx/xls/htm/csv/parquet/json de dados), pasta `dados/`,
   e-mails ou nomes de pessoas. Testes usam só dados fictícios.
 - Nunca pedir credenciais, tokens ou chaves no chat; se aparecerem, não repetir e orientar a revogar.
+- **Auditoria e checklist de segurança (01/12/2026):** `docs/seguranca.md` (o que foi auditado, corrigido e pendente). Toda tela ou
+  rota nova segue o checklist de lá: `autorizar`/perfil no servidor, `podeVerValores`, `lerJsonLimitado`, `Object.hasOwn`, CSV com
+  `celulaSegura`, URL externa só pelo `baixarConferido`; o proxy recusa gravação em `/api` de outra origem (`lib/auth/origem.ts`).
 
 ## Acesso às abas (regra única: a lista de abas)
 - **Quem vê o quê é só a lista de abas do usuário** (Usuários → "Escolher as abas"), para qualquer função: Estoque,
