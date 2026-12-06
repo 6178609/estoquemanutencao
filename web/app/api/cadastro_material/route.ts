@@ -36,42 +36,36 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ descricao }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  const emlDe = p.get("eml");
-  if (emlDe !== null) {
-    if (!cad.papelDe(u, true).pcm) return new NextResponse("Só o PCM abre o e-mail do pedido.", { status: 403 });
+  // o e-mail (.eml) e a planilha preenchida de um ou mais pedidos (?eml=id1,id2 / ?xlsx=id1,id2); só o PCM
+  const emlDe = p.get("eml"), xlsxDe = p.get("xlsx");
+  if (emlDe !== null || xlsxDe !== null) {
+    const ehEml = emlDe !== null;
+    if (!cad.papelDe(u, true).pcm) return new NextResponse(ehEml ? "Só o PCM abre o e-mail do pedido." : "Só o PCM baixa a planilha do pedido.", { status: 403 });
+    const ids = String(ehEml ? emlDe : xlsxDe).split(",").map((x) => x.trim()).filter(Boolean).slice(0, cad.MAX_LOTE + 1);
     try {
-      const ped = (await cad.lerPedidos(true)).find((x) => x.id === emlDe);
-      const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];
-      const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
-      const r = await cad.emailDoPedido(cad.papelDe(u, true), emlDe, u.nome || u.login, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined, req.nextUrl.origin);
-      registrar(u.login, "exportacao", "cadastro_material.eml", { pedido: emlDe });
-      return new NextResponse(r.eml, { headers: { "Content-Type": "message/rfc822",
-        "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff" } });
+      const itens = (await catalogo().catch(() => null))?.dados ?? [];
+      const descricoes = new Map<string, string>();
+      for (const i of itens) {
+        const cod = semZeros(String(i.material ?? ""));
+        const d = (i.descricaoCurta || i.descrCompleta || "").trim();
+        if (d && !descricoes.has(cod)) descricoes.set(cod, d);
+      }
+      const cat = (sap: string) => descricoes.get(semZeros(sap));
+      const nome = (a: string) => a.replace(/[^\w.\-]/g, "_");
+      const cabecalhos = (tipo: string, arquivo: string) => ({ "Content-Type": tipo, "Content-Disposition": `attachment; filename="${nome(arquivo)}"`,
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+      if (ehEml) {
+        const r = await cad.emailDosPedidos(cad.papelDe(u, true), ids, cat);
+        registrar(u.login, "exportacao", "cadastro_material.eml", { pedidos: ids.join(",") });
+        return new NextResponse(r.eml, { headers: cabecalhos("message/rfc822", r.arquivo) });
+      }
+      const r = await cad.planilhaDosPedidos(cad.papelDe(u, true), ids, cat);
+      registrar(u.login, "exportacao", "cadastro_material.xlsx", { pedidos: ids.join(",") });
+      return new NextResponse(Buffer.from(r.bytes), { headers: cabecalhos(r.tipo, r.arquivo) });
     } catch (e) {
-      if (e instanceof FonteErro) return new NextResponse(e.message, { status: 403 });
-      console.error("cadastro de material (e-mail):", e);
-      return new NextResponse("Não foi possível montar o e-mail agora.", { status: 500 });
-    }
-  }
-
-  // a planilha "Solicitação de Inclusão" preenchida do pedido (anexo do e-mail); só o PCM
-  const xlsxDe = p.get("xlsx");
-  if (xlsxDe !== null) {
-    if (!cad.papelDe(u, true).pcm) return new NextResponse("Só o PCM baixa a planilha do pedido.", { status: 403 });
-    try {
-      const ped = (await cad.lerPedidos(true)).find((x) => x.id === xlsxDe);
-      const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];
-      const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
-      const r = await cad.planilhaDoPedido(cad.papelDe(u, true), xlsxDe, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined);
-      registrar(u.login, "exportacao", "cadastro_material.xlsx", { pedido: xlsxDe });
-      return new NextResponse(Buffer.from(r.bytes), { headers: { "Content-Type": r.tipo,
-        "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff" } });
-    } catch (e) {
-      if (e instanceof FonteErro) return new NextResponse(e.message, { status: 403 });
-      console.error("cadastro de material (planilha):", e);
-      return new NextResponse("Não foi possível montar a planilha agora.", { status: 500 });
+      if (e instanceof FonteErro) return new NextResponse(e.message, { status: /não cabem/.test(e.message) ? 413 : 403 });
+      console.error(`cadastro de material (${ehEml ? "e-mail" : "planilha"}):`, e);
+      return new NextResponse(ehEml ? "Não foi possível montar o e-mail agora." : "Não foi possível montar a planilha agora.", { status: 500 });
     }
   }
 

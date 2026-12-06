@@ -9,8 +9,8 @@ import { LIMITE_DOCUMENTO, tipoDocumento } from "../dados/documentos";
 import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
-import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, linkPedido, mailto, montarEmail, validarDestinatarios } from "./email";
-import { arquivoModelo, arquivoPlanilha, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
+import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, itemEmail, mailto, MAX_LOTE, montarEmail, nomesUnicos, validarDestinatarios } from "./email";
+import { arquivoLote, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
   paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, solicitanteDe, validarEntrada,
@@ -252,11 +252,26 @@ export async function gravarDestinatarios(p: Papel, e: { para: string; cc: strin
 export const arquivoFoto = (sap: string, tipo: string) =>
   `Foto_material_SAP_${sap.replace(/\D/g, "")}.${tipo === "image/png" ? "png" : tipo === "image/webp" ? "webp" : "jpg"}`;
 
-/** A planilha "Solicitação de Inclusão" preenchida do pedido; só o PCM (vai anexada ao e-mail). */
-export async function planilhaDoPedido(p: Papel, id: string, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
-  const ped = await pedidoAgora(id);
-  if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM baixa a planilha, e não de pedido cancelado.");
-  return montarPlanilha(ped, catalogo);
+export { MAX_LOTE };
+/** Até quanto de anexos (bytes brutos) cabe no .eml: em base64 cresce ~37% e a resposta da Vercel vai até ~4,5 MB. */
+export const MAX_ANEXOS_EML = 3_200_000;
+type Catalogo = (sap: string) => string | undefined;
+
+/** Os pedidos do lote, na ordem pedida (sem repetidos); só o PCM, e nenhum cancelado. */
+async function pedidosDoLote(p: Papel, ids: string[], acao: string): Promise<Pedido[]> {
+  const unicos = [...new Set(ids)];
+  if (!unicos.length || unicos.length > MAX_LOTE) throw new FonteErro(`Escolha de 1 a ${MAX_LOTE} pedidos.`);
+  if (!unicos.every(idOk)) throw new FonteErro("Pedido inválido.");
+  const cad = await lerCadastro(ARQ_PEDIDOS, { fresco: true });
+  const peds = unicos.map((id) => pedidoDe(id, cad[id]));
+  if (peds.some((x) => !x)) throw new FonteErro("Pedido não encontrado.");
+  if (!peds.every((x) => podeAbrirEmail(p, x!))) throw new FonteErro(`Só o PCM ${acao}, e não de pedido cancelado.`);
+  return peds as Pedido[];
+}
+
+/** A planilha "Solicitação de Inclusão" preenchida (uma linha por pedido); só o PCM (vai anexada ao e-mail). */
+export async function planilhaDosPedidos(p: Papel, ids: string[], catalogo: Catalogo = () => undefined): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
+  return montarPlanilha(await pedidosDoLote(p, ids, "baixa a planilha"), catalogo);
 }
 
 /** Se o modelo original está no repositório de dados (o nome do download fica .xlsm). */
@@ -273,45 +288,62 @@ async function lerModelo(): Promise<Uint8Array | null> {
 }
 
 /** O modelo original preenchido (.xlsm); sem o modelo (ou com ele ilegível), a planilha simples (.xlsx). */
-async function montarPlanilha(ped: Pedido, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
-  const o = { catalogo, solicitante: solicitanteDe(ped) };
+async function montarPlanilha(peds: Pedido[], catalogo: Catalogo): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
+  const itens = peds.map((ped) => ({ p: ped, catalogo: catalogo(ped.sap), solicitante: solicitanteDe(ped) }));
   const modelo = await lerModelo();
   if (modelo) {
     try {
-      return { bytes: preencherModelo(modelo, ped, o), arquivo: arquivoModelo(ped), tipo: TIPO_XLSM };
+      return { bytes: preencherModelo(modelo, itens), arquivo: arquivoLote(peds, "xlsm"), tipo: TIPO_XLSM };
     } catch (e) {
       console.error("modelo da planilha de inclusão:", e);
     }
   }
-  return { bytes: planilhaInclusao(ped, o), arquivo: arquivoPlanilha(ped), tipo: TIPO_XLSX };
+  return { bytes: planilhaInclusao(itens), arquivo: arquivoLote(peds, "xlsx"), tipo: TIPO_XLSX };
 }
 
-/** O rascunho .eml do pedido (com a foto e a planilha em anexo) e o mailto: de reserva; só o PCM. */
-export async function emailDoPedido(p: Papel, id: string, remetente: string, catalogo?: string, site?: string): Promise<{ eml: string; mailto: string; arquivo: string }> {
-  const ped = await pedidoAgora(id);
-  if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM abre o e-mail, e não de pedido cancelado.");
+/** O rascunho .eml dos pedidos (com as fotos e a planilha em anexo) e o mailto: de reserva; só o PCM. */
+export async function emailDosPedidos(p: Papel, ids: string[], catalogo: Catalogo = () => undefined): Promise<{ eml: string; mailto: string; arquivo: string }> {
+  const peds = await pedidosDoLote(p, ids, "abre o e-mail");
   const d = await lerDestinatarios();
-  const ativo = (await fichasAtivos()).get(ped.equipamento.tag);
-  const e = montarEmail(ped, d, { remetente, catalogo, ativo, link: site ? linkPedido(site, ped) : undefined });
-  const foto = ped.foto ? await lerFoto(id, "pedido") : null;
-  // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
-  const pl = await montarPlanilha(ped, catalogo);
+  const fichas = await fichasAtivos();
+  const e = montarEmail(peds.map((x) => itemEmail(x, { catalogo: catalogo(x.sap), ativo: fichas.get(x.equipamento.tag) })), d);
+  // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro; 4 fotos por vez, parando no limite do .eml
+  const pl = await montarPlanilha(peds, catalogo);
+  let total = pl.bytes.length;
+  const fotos: NonNullable<Awaited<ReturnType<typeof fotoDe>>>[] = [];
+  for (let k = 0; k < peds.length; k += 4) {
+    for (const f of await Promise.all(peds.slice(k, k + 4).map((x) => fotoDe(x, "pedido")))) {
+      if (!f) continue;
+      total += f.bytes.length;
+      if (total > MAX_ANEXOS_EML) {
+        throw new FonteErro(`As fotos e a planilha passam de ${(MAX_ANEXOS_EML / 1e6).toFixed(1).replace(".", ",")} MB e não cabem num .eml: use "Abrir e-mail no Outlook" e arraste os arquivos baixados, ou escolha menos pedidos.`);
+      }
+      fotos.push(f);
+    }
+  }
+  const nomes = nomesUnicos([...fotos.map((f) => arquivoFoto(f.sap, f.tipo)), pl.arquivo]);
   const anexos: AnexoEmail[] = [
-    ...(foto ? [{ nome: arquivoFoto(ped.sap, foto.tipo), tipo: foto.tipo, bytes: foto.bytes }] : []),
-    { nome: pl.arquivo, tipo: pl.tipo, bytes: pl.bytes },
+    ...fotos.map((f, k) => ({ nome: nomes[k], tipo: f.tipo, bytes: f.bytes })),
+    { nome: nomes[fotos.length], tipo: pl.tipo, bytes: pl.bytes },
   ];
-  return { eml: eml(d, e, anexos), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
+  const arquivo = peds.length === 1 ? `pedido_material_SAP_${peds[0].sap}.eml` : `pedidos_material_${peds.length}_itens.eml`;
+  return { eml: eml(d, e, anexos), mailto: mailto(d, e), arquivo };
 }
 
 /** A foto do pedido ou da chegada (quem pode ver é conferido na rota). */
 export async function lerFoto(id: string, qual: "pedido" | "chegada"): Promise<{ bytes: Uint8Array; tipo: string; nome: string; arquivo: string; sap: string } | null> {
   if (!idOk(id)) return null;
   const p = pedidoDe(id, (await lerCadastro(ARQ_PEDIDOS, { fresco: true }))[id]);
-  const f = qual === "pedido" ? p?.foto : qual === "chegada" ? p?.fotoChegada : null;
+  return p ? fotoDe(p, qual) : null;
+}
+
+/** A foto de um pedido já lido (sem reler o cadastro). */
+async function fotoDe(p: Pedido, qual: "pedido" | "chegada"): Promise<{ bytes: Uint8Array; tipo: string; nome: string; arquivo: string; sap: string } | null> {
+  const f = qual === "pedido" ? p.foto : qual === "chegada" ? p.fotoChegada : null;
   if (!f) return null;
   const fo = fonte();
-  const c = caminho(id, f.arquivo);
+  const c = caminho(p.id, f.arquivo);
   const bytes = fo ? (await fo.ler(c))?.bytes : demo.get(c);
   const tipo = bytes && tipoDocumento(bytes);
-  return bytes && tipo && TIPOS_FOTO.includes(tipo) ? { bytes, tipo, nome: f.nome, arquivo: f.arquivo, sap: p!.sap } : null;
+  return bytes && tipo && TIPOS_FOTO.includes(tipo) ? { bytes, tipo, nome: f.nome, arquivo: f.arquivo, sap: p.sap } : null;
 }
