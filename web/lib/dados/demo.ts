@@ -4,7 +4,8 @@
  */
 import { agendaDemo } from "../agendaHh/demo";
 import { ARQ as ARQ_AGENDA, hojeIso, itemProgramacao, itemTecnico, PREFIXO_PROGRAMACAO, PREFIXO_TECNICO } from "../agendaHh/regras";
-import { AG_ALMOX, AG_PCM, ARQ_PEDIDOS, CONCLUIDO } from "../cadastroMaterial/regras";
+import { ARQ_EMAIL, ASSUNTO_PADRAO, CHAVE_EMAIL } from "../cadastroMaterial/email";
+import { AG_ENVIO, ARQ_PEDIDOS, ENVIADO } from "../cadastroMaterial/regras";
 import { ARQ_ARMARIOS as ARQ_UBM_ARMARIOS } from "../ubm/regras";
 import { cadastrosLedgerDemo } from "../machineLedger/demo";
 import { armariosUbmDemo, movimentosUbmDemoPorArquivo, validacoesUbmDemo } from "../ubm/demo";
@@ -131,15 +132,13 @@ function pedidosDemo(): Record<string, Record<string, unknown>> {
     observacao: "", foto: foto(PEDIDOS_DEMO[i].fotos[0]), fotoChegada: PEDIDOS_DEMO[i].fotos[1] ? foto(PEDIDOS_DEMO[i].fotos[1]) : null });
   const [a, b, c] = PEDIDOS_DEMO;
   return {
-    [a.id]: { ...base(0), situacao: AG_ALMOX, criadoPor: "demo", criadoEm: em(2),
+    [a.id]: { ...base(0), situacao: AG_ENVIO, criadoPor: "demo", criadoEm: em(2),
       historico: [{ em: em(2), por: "Visitante", acao: "lancar" }] },
-    [b.id]: { ...base(1), situacao: AG_PCM, criadoPor: "manutentor.ficticio", criadoEm: em(30),
-      historico: [{ em: em(30), por: "Manutentor Fictício", acao: "lancar" }, { em: em(26), por: "Almoxarife Fictício", acao: "aprovar" },
-        { em: em(5), por: "Almoxarife Fictício", acao: "chegou" }] },
-    // validado há 1 hora: entra nos "Concluídos no mês"
-    [c.id]: { ...base(2), situacao: CONCLUIDO, criadoPor: "manutentor.ficticio", criadoEm: em(72),
-      historico: [{ em: em(72), por: "Manutentor Fictício", acao: "lancar" }, { em: em(70), por: "Almoxarife Fictício", acao: "aprovar" },
-        { em: em(24), por: "Almoxarife Fictício", acao: "chegou" }, { em: em(1), por: "PCM Fictício", acao: "validar" }] },
+    [b.id]: { ...base(1), situacao: AG_ENVIO, criadoPor: "manutentor.ficticio", criadoEm: em(30),
+      historico: [{ em: em(30), por: "Manutentor Fictício", acao: "lancar" }] },
+    // e-mail enviado há 1 hora: entra nos "E-mails enviados no mês"
+    [c.id]: { ...base(2), situacao: ENVIADO, criadoPor: "manutentor.ficticio", criadoEm: em(72),
+      historico: [{ em: em(72), por: "Manutentor Fictício", acao: "lancar" }, { em: em(1), por: "PCM Fictício", acao: "enviar" }] },
   };
 }
 
@@ -155,6 +154,8 @@ function agendaHhDemo(): Record<string, Record<string, unknown>> {
 const globalDemo = globalThis as unknown as { __cmCadastrosDemo?: Map<string, Record<string, Record<string, unknown>>> };
 const cadastrosDemo = (globalDemo.__cmCadastrosDemo ??= new Map<string, Record<string, Record<string, unknown>>>([
   ["cadastro_materiais.json", {}],
+  // destinatários fictícios do e-mail do cadastro de material (domínio reservado .invalid)
+  [ARQ_EMAIL, { [CHAVE_EMAIL]: { para: ["almoxarifado@exemplo.invalid"], cc: ["pcm@exemplo.invalid"], assunto: ASSUNTO_PADRAO } }],
   ["cadastro_equipamentos.json", { "PRENSA-01": { nome: "Prensa hidráulica 1", criticidade: "Alta", materiais: [] },
     ...cadastrosLedgerDemo(dadosDemo().catalogo, dadosDemo().estoque).vinculos }],
   // Machine Ledger: ledgers fictícios (lib/machineLedger/demo.ts)

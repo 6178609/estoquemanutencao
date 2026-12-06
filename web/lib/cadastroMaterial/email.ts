@@ -1,0 +1,160 @@
+import type { Foto, Pedido } from "./regras";
+
+/**
+ * E-mail do pedido de cadastro de material (pedido do usuário, 06/12/2026): o PCM abre no Outlook (programa de e-mail
+ * padrão do PC) um rascunho já pronto — destinatários da aba, assunto padrão, texto com os dados do pedido e a foto em
+ * anexo. Funções puras: `.eml` com "X-Unsent: 1" (o Outlook abre como mensagem nova, com o anexo) e `mailto:` (sem anexo).
+ * Destinatários no cadastro `cadastro_material_email.json` (repositório de dados; nunca no código). Testes em
+ * testes/cadastroMaterial.test.ts.
+ */
+
+export const ARQ_EMAIL = "cadastro_material_email.json";
+/** O cadastro guarda tudo numa chave só: { config: { para, cc, assunto } }. */
+export const CHAVE_EMAIL = "config";
+export const ASSUNTO_PADRAO = "MATERIAL IMPRODUTIVO - INCLUSÃO DE MATERIAL NO ALMOXARIFADO";
+export const MAX_DESTINATARIOS = 40;
+
+export interface Destinatarios { para: string[]; cc: string[]; assunto: string }
+
+const EMAIL = /^[A-Za-z0-9._%+\-']{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}$/;
+const semControle = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+
+/** Separa os e-mails de um texto (vírgula, ponto e vírgula, espaço ou linha; "Nome <a@b.com>" vale). */
+export function lerEmails(texto: string): { emails: string[]; invalidos: string[] } {
+  const emails: string[] = [], invalidos: string[] = [];
+  const vistos = new Set<string>();
+  for (const parte of String(texto ?? "").split(/[;,\n\r]+/)) {
+    const t = parte.trim();
+    if (!t) continue;
+    const e = (t.match(/<([^<>]+)>\s*$/)?.[1] ?? t).trim();
+    if (!EMAIL.test(e)) { invalidos.push(t.slice(0, 80)); continue; }
+    if (!vistos.has(e.toLowerCase())) { vistos.add(e.toLowerCase()); emails.push(e); }
+  }
+  return { emails, invalidos };
+}
+
+/** Destinatários guardados (só os de forma válida). */
+export function destinatariosDe(cadastro: Record<string, unknown>): Destinatarios {
+  const v = cadastro[CHAVE_EMAIL];
+  const cad: Record<string, unknown> = v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  const lista = (v: unknown) => (Array.isArray(v) ? v : []).map(String).filter((e) => EMAIL.test(e)).slice(0, MAX_DESTINATARIOS);
+  return { para: lista(cad.para), cc: lista(cad.cc), assunto: semControle(cad.assunto, 150) || ASSUNTO_PADRAO };
+}
+
+/** Confere o que o PCM digitou na aba. */
+export function validarDestinatarios(e: { para: string; cc: string; assunto: string }): { erro: string } | { dados: Destinatarios } {
+  const para = lerEmails(e.para), cc = lerEmails(e.cc);
+  const ruins = [...para.invalidos, ...cc.invalidos];
+  if (ruins.length) return { erro: `E-mail inválido: ${ruins.slice(0, 3).join(", ")}.` };
+  if (!para.emails.length) return { erro: "Informe ao menos um e-mail em “Para”." };
+  if (para.emails.length > MAX_DESTINATARIOS || cc.emails.length > MAX_DESTINATARIOS) return { erro: `Até ${MAX_DESTINATARIOS} e-mails em cada campo.` };
+  const cco = cc.emails.filter((x) => !para.emails.some((y) => y.toLowerCase() === x.toLowerCase()));
+  return { dados: { para: para.emails, cc: cco, assunto: semControle(e.assunto, 150) || ASSUNTO_PADRAO } };
+}
+
+const dataBr = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" }).format(d);
+};
+
+export interface DadosEmail { assunto: string; linhas: [string, string][]; texto: string; html: string }
+
+/** Assunto e texto padrão do pedido. `remetente` assina; `catalogo` = descrição do SAP no catálogo, se houver. */
+export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string; catalogo?: string }): DadosEmail {
+  const solicitante = p.historico.find((e) => e.acao === "lancar")?.por || p.criadoPor;
+  const linhas: [string, string][] = [
+    ["Descrição", p.descricao],
+    ["Código SAP", p.sap],
+    ...(o.catalogo ? [["Descrição no catálogo", o.catalogo] as [string, string]] : []),
+    ["Equipamento", p.equipamento.nome ? `${p.equipamento.tag} – ${p.equipamento.nome}` : p.equipamento.tag],
+    ...(p.observacao ? [["Observação", p.observacao] as [string, string]] : []),
+    ["Solicitado por", `${solicitante}${dataBr(p.criadoEm) ? ` em ${dataBr(p.criadoEm)}` : ""}`],
+  ];
+  const assunto = `${d.assunto} - SAP ${p.sap}`;
+  const abertura = "Prezados,";
+  const pedido = "Solicito a inclusão do material abaixo no almoxarifado (material improdutivo).";
+  const foto = p.foto ? "A foto do material segue em anexo." : "";
+  const assinatura = ["Atenciosamente,", o.remetente, "PCM – Manutenção"].filter(Boolean);
+  const texto = [abertura, "", pedido, "", ...linhas.map(([k, v]) => `${k}: ${v}`), ...(foto ? ["", foto] : []), "", ...assinatura].join("\r\n");
+  const h = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const td = "padding:6px 10px;border:1px solid #d0d7d3;vertical-align:top";
+  const html = `<!doctype html><html><body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1f2937">`
+    + `<p>${h(abertura)}</p><p>${h(pedido)}</p>`
+    + `<table style="border-collapse:collapse">${linhas.map(([k, v]) => `<tr><td style="${td};background:#eef4f0;font-weight:bold">${h(k)}</td><td style="${td}">${h(v)}</td></tr>`).join("")}</table>`
+    + (foto ? `<p>${h(foto)}</p>` : "")
+    + `<p>${assinatura.map(h).join("<br>")}</p></body></html>`;
+  return { assunto, linhas, texto, html };
+}
+
+const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64").replace(/.{76}/g, "$&\r\n");
+/** Assunto em ASCII fica como está; senão, palavras codificadas de até 45 bytes (sem partir um caractere), dobradas. */
+function cabecalho(v: string): string {
+  if (/^[\x20-\x7e]*$/.test(v)) return v;
+  const partes: string[] = [];
+  let atual = "";
+  for (const ch of v) {
+    if (Buffer.byteLength(atual + ch) > 45) { partes.push(atual); atual = ""; }
+    atual += ch;
+  }
+  if (atual) partes.push(atual);
+  return partes.map((x) => `=?UTF-8?B?${Buffer.from(x).toString("base64")}?=`).join("\r\n ");
+}
+
+/** Mensagem .eml (rascunho não enviado) com o texto, o HTML e a foto em anexo. */
+export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes: Uint8Array } | null, fronteira = "cm-" + Date.now().toString(36)): string {
+  const alt = `${fronteira}-alt`;
+  const linhas = [
+    "X-Unsent: 1",
+    // um endereço por linha dobrada: a linha não passa do limite de 998 caracteres
+    `To: ${d.para.join(",\r\n ")}`,
+    ...(d.cc.length ? [`Cc: ${d.cc.join(",\r\n ")}`] : []),
+    `Subject: ${cabecalho(e.assunto)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${fronteira}"`,
+    "",
+    `--${fronteira}`,
+    `Content-Type: multipart/alternative; boundary="${alt}"`,
+    "",
+    `--${alt}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(e.texto),
+    `--${alt}`,
+    "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64(e.html),
+    `--${alt}--`,
+  ];
+  if (anexo) {
+    const ext = anexo.foto.tipo === "image/png" ? "png" : anexo.foto.tipo === "image/webp" ? "webp" : "jpg";
+    const base = anexo.foto.nome.replace(/\.[^.]*$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) || "foto";
+    const nome = `${base}.${ext}`;
+    linhas.push(`--${fronteira}`, `Content-Type: ${anexo.foto.tipo}; name="${nome}"`, `Content-Disposition: attachment; filename="${nome}"`,
+      "Content-Transfer-Encoding: base64", "", b64(anexo.bytes));
+  }
+  linhas.push(`--${fronteira}--`, "");
+  return linhas.join("\r\n");
+}
+
+/** Tamanho máximo do link mailto: (o Windows/Outlook cortam por volta de 2.000 caracteres). */
+export const MAX_MAILTO = 1900;
+
+/** Link mailto: (sem anexo; para quando o .eml não abrir). Longo demais: corta o texto e, se preciso, tira o Cc. */
+export function mailto(d: Destinatarios, e: DadosEmail): string {
+  const texto = e.texto.replace("A foto do material segue em anexo.", "A foto do material está no site (aba Cadastro de material).");
+  const montar = (corpo: string, comCc: boolean) => {
+    const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(comCc && d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
+      `body=${encodeURIComponent(corpo)}`];
+    return `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
+  };
+  for (const comCc of [true, false]) {
+    if (montar(texto, comCc).length <= MAX_MAILTO) return montar(texto, comCc);
+    // corta o texto (mantendo o começo, que tem os dados principais) até caber
+    let n = texto.length;
+    while (n > 0 && montar(`${texto.slice(0, n)}…`, comCc).length > MAX_MAILTO) n -= 50;
+    if (n > 200) return montar(`${texto.slice(0, n)}…`, comCc);
+  }
+  return montar("", false).slice(0, MAX_MAILTO);
+}

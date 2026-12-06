@@ -2,57 +2,43 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import * as E from "@/lib/cadastroMaterial/email";
 import * as R from "@/lib/cadastroMaterial/regras";
 
 /** Só dados fictícios. */
-const ALMOX: R.Papel = { login: "almox1", almox: true, pcm: false };
-const PCM: R.Papel = { login: "pcm1", almox: false, pcm: true };
-const COMUM: R.Papel = { login: "dono1", almox: false, pcm: false };
+const PCM: R.Papel = { login: "pcm1", pcm: true };
+const COMUM: R.Papel = { login: "dono1", pcm: false };
 const TAGS = new Set(["EQ-001", "EQ-002"]);
 const foto: R.Foto = { nome: "foto.jpg", tipo: "image/jpeg", tamanho: 1000, arquivo: "abc123def456abc123" };
 
 const ped = (x: Partial<R.Pedido> = {}): R.Pedido => ({
   id: "a1b2c3d4e5f6a1b2c3", descricao: "Rolamento de teste", sap: "123456", equipamento: { tag: "EQ-001", nome: "Equipamento Teste" },
-  observacao: "", foto, fotoChegada: null, situacao: R.AG_ALMOX, criadoPor: "dono1", criadoEm: "2026-11-01T10:00:00Z", historico: [], ...x,
+  observacao: "", foto, fotoChegada: null, situacao: R.AG_ENVIO, criadoPor: "dono1", criadoEm: "2026-11-01T10:00:00Z", historico: [], ...x,
 });
 const entrada = (x: Partial<R.EntradaPedido> = {}): R.EntradaPedido =>
   ({ descricao: "Rolamento de teste", sap: "123456", tag: "EQ-001", observacao: "", ...x });
 
 describe("cadastro de material: regras", () => {
-  it("transições permitidas", () => {
-    expect(R.proximaSituacao(R.AG_ALMOX, "aprovar")).toBe(R.AG_CHEGADA);
-    expect(R.proximaSituacao(R.AG_ALMOX, "recusar")).toBe(R.RECUSADO);
-    expect(R.proximaSituacao(R.AG_CHEGADA, "chegou")).toBe(R.AG_PCM);
-    expect(R.proximaSituacao(R.AG_PCM, "validar")).toBe(R.CONCLUIDO);
-    expect(R.proximaSituacao(R.AG_PCM, "recusar_chegada")).toBe(R.AG_CHEGADA);
+  it("transições: enviar, cancelar e reabrir", () => {
+    expect(R.proximaSituacao(R.AG_ENVIO, "enviar")).toBe(R.ENVIADO);
+    expect(R.proximaSituacao(R.AG_ENVIO, "cancelar")).toBe(R.CANCELADO);
+    expect(R.proximaSituacao(R.CANCELADO, "reabrir")).toBe(R.AG_ENVIO);
+    expect(R.proximaSituacao(R.ENVIADO, "enviar")).toBeNull();
+    expect(R.proximaSituacao(R.ENVIADO, "cancelar")).toBeNull();
+    expect(R.proximaSituacao(R.ENVIADO, "reabrir")).toBe(R.AG_ENVIO);
+    expect(R.proximaSituacao(R.AG_ENVIO, "reabrir")).toBeNull();
   });
 
-  it("transições proibidas", () => {
-    expect(R.proximaSituacao(R.CONCLUIDO, "aprovar")).toBeNull();
-    expect(R.proximaSituacao(R.AG_ALMOX, "validar")).toBeNull();
-    expect(R.proximaSituacao(R.AG_ALMOX, "chegou")).toBeNull();
-    expect(R.proximaSituacao(R.AG_CHEGADA, "aprovar")).toBeNull();
-    expect(R.proximaSituacao(R.RECUSADO, "aprovar")).toBeNull();
-    expect(R.proximaSituacao(R.AG_PCM, "recusar")).toBeNull();
-    // e a ação fora de hora é bloqueada mesmo para quem tem o papel
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.CONCLUIDO }, "aprovar", "")).not.toBe("");
-  });
-
-  it("papel", () => {
-    expect(R.bloqueioDeAcao({ login: "a", almox: false, pcm: true }, { situacao: R.AG_ALMOX }, "aprovar", "")).not.toBe("");
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.AG_ALMOX }, "aprovar", "")).toBe("");
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.AG_CHEGADA }, "chegou", "")).toBe("");
-    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_PCM }, "validar", "")).toBe("");
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.AG_PCM }, "validar", "")).not.toBe("");
-    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_CHEGADA }, "chegou", "")).not.toBe("");
-    expect(R.bloqueioDeAcao(COMUM, { situacao: R.AG_ALMOX }, "aprovar", "")).not.toBe("");
-  });
-
-  it("motivo obrigatório", () => {
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.AG_ALMOX }, "recusar", "  ")).not.toBe("");
-    expect(R.bloqueioDeAcao(ALMOX, { situacao: R.AG_ALMOX }, "recusar", "Foto errada")).toBe("");
-    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_PCM }, "recusar_chegada", "ab")).not.toBe("");
-    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_PCM }, "recusar_chegada", "Foto errada")).toBe("");
+  it("só o PCM age; motivo obrigatório no cancelamento", () => {
+    expect(R.bloqueioDeAcao(COMUM, { situacao: R.AG_ENVIO }, "enviar", "")).toMatch(/PCM/);
+    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_ENVIO }, "enviar", "")).toBe("");
+    expect(R.bloqueioDeAcao(PCM, { situacao: R.ENVIADO }, "enviar", "")).not.toBe("");
+    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_ENVIO }, "cancelar", " ab ")).toMatch(/motivo/);
+    expect(R.bloqueioDeAcao(PCM, { situacao: R.AG_ENVIO }, "cancelar", "Duplicado")).toBe("");
+    expect(R.podeAbrirEmail(PCM, { situacao: R.AG_ENVIO })).toBe(true);
+    expect(R.podeAbrirEmail(PCM, { situacao: R.ENVIADO })).toBe(true);
+    expect(R.podeAbrirEmail(PCM, { situacao: R.CANCELADO })).toBe(false);
+    expect(R.podeAbrirEmail(COMUM, { situacao: R.AG_ENVIO })).toBe(false);
   });
 
   it("validação", () => {
@@ -78,12 +64,27 @@ describe("cadastro de material: regras", () => {
     expect("erro" in R.validarEntrada(entrada({ sap: "0001234567890" }), TAGS)).toBe(true);
   });
 
-  it("edição só do dono e antes da aprovação", () => {
-    expect(R.podeEditar(COMUM, { situacao: R.AG_ALMOX, criadoPor: "dono1" })).toBe(true);
-    expect(R.podeEditar({ ...COMUM, login: "DONO1" }, { situacao: R.AG_ALMOX, criadoPor: "dono1" })).toBe(true);
-    expect(R.podeEditar(ALMOX, { situacao: R.AG_ALMOX, criadoPor: "dono1" })).toBe(false);
-    expect(R.podeEditar(COMUM, { situacao: R.AG_CHEGADA, criadoPor: "dono1" })).toBe(false);
-    expect(R.podeEditar(COMUM, { situacao: R.RECUSADO, criadoPor: "dono1" })).toBe(false);
+  it("edição: dono ou PCM, só enquanto aguarda o envio", () => {
+    expect(R.podeEditar(COMUM, { situacao: R.AG_ENVIO, criadoPor: "dono1" })).toBe(true);
+    expect(R.podeEditar({ ...COMUM, login: "DONO1" }, { situacao: R.AG_ENVIO, criadoPor: "dono1" })).toBe(true);
+    expect(R.podeEditar(PCM, { situacao: R.AG_ENVIO, criadoPor: "dono1" })).toBe(true);
+    expect(R.podeEditar({ login: "outro", pcm: false }, { situacao: R.AG_ENVIO, criadoPor: "dono1" })).toBe(false);
+    expect(R.podeEditar(COMUM, { situacao: R.ENVIADO, criadoPor: "dono1" })).toBe(false);
+    expect(R.podeEditar(PCM, { situacao: R.CANCELADO, criadoPor: "dono1" })).toBe(false);
+  });
+
+  it("pedidos do fluxo antigo são lidos nas situações novas", () => {
+    const base = R.paraGravar(ped());
+    const sit = (s: string) => R.pedidoDe("a1b2c3d4e5f6a1b2c3", { ...base, situacao: s })?.situacao;
+    expect(sit("Aguardando almoxarifado")).toBe(R.AG_ENVIO);
+    expect(sit("Aguardando chegada")).toBe(R.AG_ENVIO);
+    expect(sit("Aguardando PCM")).toBe(R.AG_ENVIO);
+    expect(sit("Concluído")).toBe(R.ENVIADO);
+    expect(sit("Recusado")).toBe(R.CANCELADO);
+    expect(sit("constructor")).toBeUndefined();
+    // etapas antigas continuam na linha do tempo
+    const lido = R.pedidoDe("a1b2c3d4e5f6a1b2c3", { ...base, historico: [{ em: "2026-11-01", por: "x", acao: "chegou" }] });
+    expect(lido?.historico.map((e) => e.acao)).toEqual(["chegou"]);
   });
 
   it("pedidoDe tolera lixo", () => {
@@ -104,29 +105,28 @@ describe("cadastro de material: regras", () => {
   });
 
   it("resumo e ordem", () => {
-    const valida = (em: string) => [{ em, por: "pcm1", acao: "validar" as const }];
+    const enviado = (em: string, acao: "enviar" | "validar" = "enviar") => [{ em, por: "pcm1", acao }];
     const ps = [
-      ped({ id: "p1", situacao: R.CONCLUIDO, criadoEm: "2026-11-09T10:00:00Z", historico: valida("2026-11-09T12:00:00Z") }),
-      ped({ id: "p2", situacao: R.AG_ALMOX, criadoEm: "2026-11-02T10:00:00Z" }),
-      ped({ id: "p3", situacao: R.AG_PCM, criadoEm: "2026-11-08T10:00:00Z" }),
-      ped({ id: "p4", situacao: R.AG_CHEGADA, criadoEm: "2026-11-01T10:00:00Z" }),
-      ped({ id: "p5", situacao: R.CONCLUIDO, criadoEm: "2026-10-01T10:00:00Z", historico: valida("2026-10-20T12:00:00Z") }),
+      ped({ id: "p1", situacao: R.ENVIADO, criadoEm: "2026-11-09T10:00:00Z", historico: enviado("2026-11-09T12:00:00Z") }),
+      ped({ id: "p2", situacao: R.AG_ENVIO, criadoEm: "2026-11-02T10:00:00Z" }),
+      ped({ id: "p3", situacao: R.AG_ENVIO, criadoEm: "2026-11-08T10:00:00Z" }),
+      ped({ id: "p4", situacao: R.CANCELADO, criadoEm: "2026-11-01T10:00:00Z" }),
+      ped({ id: "p5", situacao: R.ENVIADO, criadoEm: "2026-10-01T10:00:00Z", historico: enviado("2026-11-20T12:00:00Z", "validar") }),
     ];
-    expect(R.resumo(ps, "2026-11")).toEqual({ agAlmox: 1, agChegada: 1, agPcm: 1, concluidosMes: 1 });
-    expect(R.ordenarPara(ALMOX, ps).map((p) => p.id)).toEqual(["p2", "p4", "p1", "p3", "p5"]);
-    expect(R.ordenarPara(PCM, ps).map((p) => p.id)).toEqual(["p3", "p1", "p2", "p4", "p5"]);
+    expect(R.resumo(ps, "2026-11")).toEqual({ agEnvio: 2, enviadosMes: 2, lancadosMes: 4, cancelados: 1 });
+    // PCM: o que aguarda envio primeiro, o mais antigo antes; o resto, mais novo primeiro
+    expect(R.ordenarPara(PCM, ps).map((p) => p.id)).toEqual(["p2", "p3", "p1", "p4", "p5"]);
     expect(R.ordenarPara(COMUM, ps).map((p) => p.id)).toEqual(["p1", "p3", "p2", "p4", "p5"]);
-    expect(R.ordenarPara({ login: "x", almox: true, pcm: true }, ps).map((p) => p.id)).toEqual(["p2", "p4", "p3", "p1", "p5"]);
   });
 
   it("filtro por situação, mês do lançamento e busca (descrição, SAP ou equipamento, sem acento)", () => {
     const ps = [
       ped({ id: "f1", descricao: "Rolamento de esferas", sap: "111111", equipamento: { tag: "EQ-001", nome: "Bomba de água" }, criadoEm: "2026-11-03T10:00:00Z" }),
-      ped({ id: "f2", descricao: "Correia dentada", sap: "222222", equipamento: { tag: "EQ-002", nome: "Ventilação" }, situacao: R.AG_PCM, criadoEm: "2026-10-03T10:00:00Z" }),
+      ped({ id: "f2", descricao: "Correia dentada", sap: "222222", equipamento: { tag: "EQ-002", nome: "Ventilação" }, situacao: R.ENVIADO, criadoEm: "2026-10-03T10:00:00Z" }),
     ];
     const ids = (f: Parameters<typeof R.filtrarPedidos>[1]) => R.filtrarPedidos(ps, f).map((p) => p.id);
     expect(ids({})).toEqual(["f1", "f2"]);
-    expect(ids({ situacao: R.AG_PCM })).toEqual(["f2"]);
+    expect(ids({ situacao: R.ENVIADO })).toEqual(["f2"]);
     expect(ids({ situacao: "Qualquer coisa" })).toEqual(["f1", "f2"]);
     expect(ids({ mes: "2026-11" })).toEqual(["f1"]);
     expect(ids({ mes: "11/2026" })).toEqual(["f1", "f2"]);
@@ -162,21 +162,18 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
 
   /** JPEG fictício (só o cabeçalho conta para o tipo). */
   const JPG = (marca = 1) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, marca, 2, 3, 4, 5, 6]);
-  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1]);
-  const DONO: R.Papel = { login: "dono1", almox: false, pcm: false };
-  const ALM: R.Papel = { login: "almox1", almox: true, pcm: false };
-  const PC: R.Papel = { login: "pcm1", almox: false, pcm: true };
+  const DONO: R.Papel = { login: "dono1", pcm: false };
+  const PC: R.Papel = { login: "pcm1", pcm: true };
   const ent = (x: Partial<R.EntradaPedido> = {}): R.EntradaPedido =>
     ({ descricao: "Rolamento fictício 6205", sap: "9999901", tag: "EQ-TESTE", observacao: "", ...x });
   const pedido = async (id: string) => (await D.lerPedidos(true)).find((p) => p.id === id);
   const materiais = async (tag: string) => (await lerCadastro("cadastro_equipamentos.json", { fresco: true }))[tag]?.materiais;
 
-  it("papel: só quem vê a aba e está marcado; Terceiro nunca; administrador não ganha nada", () => {
-    expect(D.papelDe({ login: "a", aprova_almox: true, funcao: "lider" }, true)).toEqual({ login: "a", almox: true, pcm: false });
-    expect(D.papelDe({ login: "a", aprova_almox: true, aprova_pcm: true }, false)).toEqual({ login: "a", almox: false, pcm: false });
-    expect(D.papelDe({ login: "a", aprova_almox: true, aprova_pcm: true, funcao: "terceiro" }, true)).toEqual({ login: "a", almox: false, pcm: false });
+  it("papel: PCM só quem vê a aba e está marcado; Terceiro nunca", () => {
+    expect(D.papelDe({ login: "a", aprova_pcm: true, funcao: "lider" }, true)).toEqual({ login: "a", pcm: true });
+    expect(D.papelDe({ login: "a", aprova_pcm: true }, false)).toEqual({ login: "a", pcm: false });
+    expect(D.papelDe({ login: "a", aprova_pcm: true, funcao: "terceiro" }, true)).toEqual({ login: "a", pcm: false });
     expect(D.papelDe({ login: "a", aprova_pcm: "true", funcao: "manutentor" }, true).pcm).toBe(false);
-    expect(D.papelDe({ login: "a", aprova_pcm: true, funcao: "manutentor" }, true).pcm).toBe(true);
   });
 
   it("lista de equipamentos inclui o cadastro do site", async () => {
@@ -184,46 +181,50 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     expect(tags.get("EQ-TESTE")).toBe("Equipamento Teste");
   });
 
-  it("fluxo completo", async () => {
+  it("fluxo completo: lança, PCM abre o e-mail, marca enviado (vincula o SAP); cancelar e reabrir", async () => {
     const id = await D.lancarPedido(DONO, ent(), { nome: "foto.jpg", bytes: JPG() }, "Dono Teste");
     let p = (await pedido(id))!;
-    expect(p).toMatchObject({ situacao: R.AG_ALMOX, criadoPor: "dono1", sap: "9999901",
+    expect(p).toMatchObject({ situacao: R.AG_ENVIO, criadoPor: "dono1", sap: "9999901",
       equipamento: { tag: "EQ-TESTE", nome: "Equipamento Teste" }, foto: { tipo: "image/jpeg" } });
-    expect((await D.lerFoto(id, "pedido"))?.tipo).toBe("image/jpeg");
-    expect(await D.lerFoto(id, "chegada")).toBeNull();
 
-    await expect(D.agir(DONO, id, "aprovar", "", null, "x")).rejects.toThrow(/Almoxarifado/);
-    await D.agir(ALM, id, "aprovar", "", null, "Almox Teste");
-    await expect(D.agir(ALM, id, "chegou", "", null, "Almox Teste")).rejects.toThrow(/foto/);
-    await D.agir(ALM, id, "chegou", "", { nome: "chegada.png", bytes: PNG }, "Almox Teste");
-    expect((await D.lerFoto(id, "chegada"))?.tipo).toBe("image/png");
+    await expect(D.emailDoPedido(DONO, id, "x")).rejects.toThrow(/Só o PCM/);
+    const e = await D.emailDoPedido(PC, id, "PCM Teste", "ROLAMENTO 6205 FICTÍCIO");
+    expect(e.arquivo).toBe("pedido_material_SAP_9999901.eml");
+    expect(e.eml).toContain("X-Unsent: 1");
+    expect(e.eml).toContain('Content-Disposition: attachment; filename="foto.jpg"');
+    expect(e.mailto.startsWith("mailto:")).toBe(true);
 
-    // PCM recusa a chegada: volta para o almoxarifado, que manda outra foto (a antiga sai)
-    await expect(D.agir(PC, id, "recusar_chegada", "", null, "x")).rejects.toThrow(/motivo/);
-    await D.agir(PC, id, "recusar_chegada", "Foto não confere", null, "PCM Teste");
+    await expect(D.agir(DONO, id, "enviar", "", "x")).rejects.toThrow(/PCM/);
+    expect(await D.agir(PC, id, "enviar", "", "PCM Teste")).toEqual({});
     p = (await pedido(id))!;
-    expect(p.situacao).toBe(R.AG_CHEGADA);
-    const antiga = p.fotoChegada!.arquivo;
-    await D.agir(ALM, id, "chegou", "", { nome: "chegada2.jpg", bytes: JPG(9) }, "Almox Teste");
-    p = (await pedido(id))!;
-    expect(p.fotoChegada?.arquivo).not.toBe(antiga);
-    expect(D._fotosGuardadas().some((c) => c.endsWith(`/${antiga}`))).toBe(false);
-
-    expect(await D.agir(PC, id, "validar", "", null, "PCM Teste")).toEqual({});
-    p = (await pedido(id))!;
-    expect(p.situacao).toBe(R.CONCLUIDO);
-    expect(p.historico.map((e) => e.acao)).toEqual(["lancar", "aprovar", "chegou", "recusar_chegada", "chegou", "validar"]);
+    expect(p.situacao).toBe(R.ENVIADO);
+    expect(p.historico.map((x) => x.acao)).toEqual(["lancar", "enviar"]);
     expect(await materiais("EQ-TESTE")).toEqual(["1111111", "9999901"]);
-    await expect(D.agir(PC, id, "validar", "", null, "x")).rejects.toThrow(/não vale agora/);
+    await expect(D.agir(PC, id, "enviar", "", "x")).rejects.toThrow(/não vale agora/);
+
+    const id2 = await D.lancarPedido(DONO, ent({ sap: "9999907" }), { nome: "f.jpg", bytes: JPG(7) }, "Dono Teste");
+    await expect(D.agir(PC, id2, "cancelar", "", "x")).rejects.toThrow(/motivo/);
+    await D.agir(PC, id2, "cancelar", "Pedido duplicado", "PCM Teste");
+    expect((await pedido(id2))!.situacao).toBe(R.CANCELADO);
+    await expect(D.emailDoPedido(PC, id2, "x")).rejects.toThrow(/cancelado/);
+    await D.agir(PC, id2, "reabrir", "", "PCM Teste");
+    expect((await pedido(id2))!.historico.map((x) => x.acao)).toEqual(["lancar", "cancelar", "reabrir"]);
   });
 
   it("corrida", async () => {
     const id = await D.lancarPedido(DONO, ent({ sap: "9999902" }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
-    const [a, b] = await Promise.allSettled([D.agir(ALM, id, "aprovar", "", null, "A"), D.agir(ALM, id, "aprovar", "", null, "B")]);
+    const [a, b] = await Promise.allSettled([D.agir(PC, id, "enviar", "", "A"), D.agir(PC, id, "enviar", "", "B")]);
     expect(a.status).toBe("fulfilled");
     expect(b.status).toBe("rejected");
-    expect((b as PromiseRejectedResult).reason.message).toMatch(/já mudou de situação/);
-    expect((await pedido(id))!.historico.filter((e) => e.acao === "aprovar")).toHaveLength(1);
+    expect((b as PromiseRejectedResult).reason.message).toMatch(/já mudou de situação|não vale agora/);
+    expect((await pedido(id))!.historico.filter((e) => e.acao === "enviar")).toHaveLength(1);
+  });
+
+  it("destinatários: só o PCM grava; e-mails conferidos", async () => {
+    await expect(D.gravarDestinatarios(DONO, { para: "a@exemplo.invalid", cc: "", assunto: "" }, "x")).rejects.toThrow(/Só o PCM/);
+    await expect(D.gravarDestinatarios(PC, { para: "nao-e-email", cc: "", assunto: "" }, "x")).rejects.toThrow(/inválido/);
+    await D.gravarDestinatarios(PC, { para: "Fulano <a@exemplo.invalid>; b@exemplo.invalid", cc: "c@exemplo.invalid, a@exemplo.invalid", assunto: "" }, "PCM Teste");
+    expect(await D.lerDestinatarios()).toEqual({ para: ["a@exemplo.invalid", "b@exemplo.invalid"], cc: ["c@exemplo.invalid"], assunto: E.ASSUNTO_PADRAO });
   });
 
   it("foto inválida", async () => {
@@ -238,21 +239,14 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     expect(D._fotosGuardadas().length).toBe(antes);
   });
 
-  it("validar não duplica e tolera equipamento ausente", async () => {
-    // mesmo SAP já vinculado: não duplica
+  it("enviar não duplica o SAP e tolera equipamento ausente", async () => {
     const id1 = await D.lancarPedido(DONO, ent({ sap: "1111111" }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
-    await D.agir(ALM, id1, "aprovar", "", null, "A");
-    await D.agir(ALM, id1, "chegou", "", { nome: "c.jpg", bytes: JPG(2) }, "A");
-    expect(await D.agir(PC, id1, "validar", "", null, "P")).toEqual({});
+    expect(await D.agir(PC, id1, "enviar", "", "P")).toEqual({});
     expect((await materiais("EQ-TESTE") as string[]).filter((m) => m === "1111111")).toHaveLength(1);
-    // equipamento removido do cadastro no meio do caminho: conclui e avisa
     const id2 = await D.lancarPedido(DONO, ent({ sap: "9999903", tag: "EQ-TESTE2" }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
-    await D.agir(ALM, id2, "aprovar", "", null, "A");
-    await D.agir(ALM, id2, "chegou", "", { nome: "c.jpg", bytes: JPG(3) }, "A");
     await gravarCadastroLote("cadastro_equipamentos.json", { "EQ-TESTE2": null }, "teste");
-    expect(await D.agir(PC, id2, "validar", "", null, "P")).toEqual({ aviso: "Equipamento não encontrado no cadastro: vincule à mão." });
-    expect((await pedido(id2))!.situacao).toBe(R.CONCLUIDO);
-    expect((await lerCadastro("cadastro_equipamentos.json", { fresco: true }))["EQ-TESTE2"]).toBeUndefined();
+    expect(await D.agir(PC, id2, "enviar", "", "P")).toEqual({ aviso: "Equipamento não encontrado no cadastro: vincule à mão." });
+    expect((await pedido(id2))!.situacao).toBe(R.ENVIADO);
   });
 
   it("equipamento só no IH08 (demonstração fictícia) ganha item no cadastro com o SAP", async () => {
@@ -261,32 +255,30 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     const eq = (await bases()).equipamentos.dados!.find((e) => !e.inativo && !(e.equipamento in cad))!;
     expect(eq).toBeTruthy();
     const id = await D.lancarPedido(DONO, ent({ sap: "9999906", tag: eq.equipamento }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
-    await D.agir(ALM, id, "aprovar", "", null, "A");
-    await D.agir(ALM, id, "chegou", "", { nome: "c.jpg", bytes: JPG(4) }, "A");
-    expect(await D.agir(PC, id, "validar", "", null, "P")).toEqual({});
+    expect(await D.agir(PC, id, "enviar", "", "P")).toEqual({});
     const item = (await lerCadastro("cadastro_equipamentos.json", { fresco: true }))[eq.equipamento];
     expect(item).toMatchObject({ nome: eq.denominacao, materiais: ["9999906"] });
   });
 
-  it("excluir só o dono, antes da aprovação, e apaga as fotos", async () => {
+  it("excluir só o dono (ou o PCM), antes do envio, e apaga as fotos", async () => {
     const id = await D.lancarPedido(DONO, ent({ sap: "9999904" }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
     // editar troca a foto num arquivo novo e apaga a antiga
     const f1 = (await pedido(id))!.foto!.arquivo;
-    await expect(D.editarPedido(ALM, id, ent({ descricao: "Outra descrição" }), null, "x")).rejects.toThrow(/Só quem lançou/);
+    await expect(D.editarPedido({ login: "outro", pcm: false }, id, ent({ descricao: "Outra descrição" }), null, "x")).rejects.toThrow(/Só quem lançou/);
     await D.editarPedido(DONO, id, ent({ descricao: "Rolamento fictício editado" }), { nome: "g.jpg", bytes: JPG(5) }, "Dono Teste");
     const p = (await pedido(id))!;
     expect(p.descricao).toBe("Rolamento fictício editado");
     expect(p.foto!.arquivo).not.toBe(f1);
     expect(D._fotosGuardadas().some((c) => c.endsWith(`/${f1}`))).toBe(false);
 
-    await expect(D.excluirPedido(ALM, id, "x")).rejects.toThrow(/Só quem lançou/);
+    await expect(D.excluirPedido({ login: "outro", pcm: false }, id, "x")).rejects.toThrow(/Só quem lançou/);
     await D.excluirPedido(DONO, id, "Dono Teste");
     expect(await pedido(id)).toBeUndefined();
     expect(D._fotosGuardadas().some((c) => c.includes(`/${id}/`))).toBe(false);
 
-    // depois da aprovação, nem o dono exclui
+    // depois do envio, nem o dono exclui
     const id2 = await D.lancarPedido(DONO, ent({ sap: "9999905" }), { nome: "f.jpg", bytes: JPG() }, "Dono Teste");
-    await D.agir(ALM, id2, "aprovar", "", null, "A");
+    await D.agir(PC, id2, "enviar", "", "P");
     await expect(D.excluirPedido(DONO, id2, "x")).rejects.toThrow(/Só quem lançou/);
     await expect(D.editarPedido(DONO, id2, ent(), null, "x")).rejects.toThrow(/Só quem lançou/);
     expect(D._fotosGuardadas().some((c) => c.includes(`/${id2}/`))).toBe(true);
@@ -300,17 +292,71 @@ describe("cadastro de material: demonstração", async () => {
   beforeAll(() => { _definirFonte(null); });
   afterAll(() => { _definirFonte(undefined); });
 
-  it("traz pedidos fictícios aguardando o almoxarifado, aguardando o PCM e concluído, com fotos legíveis", async () => {
+  it("traz pedidos fictícios aguardando envio e enviado, com fotos legíveis, e destinatários fictícios", async () => {
     // (só os da demonstração: os testes acima também gravam pedidos)
     const ps = (await D.lerPedidos(true)).filter((p) => p.id.startsWith("demo0"));
     expect(ps).toHaveLength(3);
     const sit = new Set<string>(ps.map((p) => p.situacao));
-    for (const s of [R.AG_ALMOX, R.AG_PCM, R.CONCLUIDO]) expect(sit.has(s)).toBe(true);
-    const pcm = ps.find((p) => p.situacao === R.AG_PCM)!;
-    expect((await D.lerFoto(pcm.id, "pedido"))?.tipo).toBe("image/png");
-    expect((await D.lerFoto(pcm.id, "chegada"))?.tipo).toBe("image/png");
+    for (const s of [R.AG_ENVIO, R.ENVIADO]) expect(sit.has(s)).toBe(true);
+    expect((await D.lerFoto(ps[0].id, "pedido"))?.tipo).toBe("image/png");
     // o equipamento existe na lista da demonstração
     const tags = await D.tagsEquipamentos();
     expect(ps.every((p) => tags.has(p.equipamento.tag))).toBe(true);
+  });
+});
+
+describe("cadastro de material: e-mail (puro)", () => {
+  const D: E.Destinatarios = { para: ["a@exemplo.invalid"], cc: ["b@exemplo.invalid"], assunto: E.ASSUNTO_PADRAO };
+  const p = ped({ observacao: "Urgente", historico: [{ em: "2026-11-10T20:26:00Z", por: "Fulano Fictício", acao: "lancar" }] });
+
+  it("lê e confere e-mails", () => {
+    expect(E.lerEmails("a@x.com; Nome <b@y.com.br>\nc@z.org, a@x.com")).toEqual({ emails: ["a@x.com", "b@y.com.br", "c@z.org"], invalidos: [] });
+    expect(E.lerEmails("sem arroba; x@y").invalidos).toEqual(["sem arroba", "x@y"]);
+    expect("erro" in E.validarDestinatarios({ para: "", cc: "a@x.com", assunto: "" })).toBe(true);
+    expect("erro" in E.validarDestinatarios({ para: "a@x.com\r\nBcc: z@z.com", cc: "", assunto: "" })).toBe(true);
+    expect(E.validarDestinatarios({ para: "a@x.com", cc: "", assunto: "Assunto\r\nX-Evil: 1" })).toEqual({ dados: { para: ["a@x.com"], cc: [], assunto: "Assunto X-Evil: 1" } });
+    expect(E.destinatariosDe({ config: { para: ["ok@x.com", "ruim"], cc: "x", assunto: "" } })).toEqual({ para: ["ok@x.com"], cc: [], assunto: E.ASSUNTO_PADRAO });
+    expect(E.destinatariosDe({})).toEqual({ para: [], cc: [], assunto: E.ASSUNTO_PADRAO });
+  });
+
+  it("texto padrão com os dados do pedido", () => {
+    const e = E.montarEmail(p, D, { remetente: "PCM Fictício", catalogo: "ROLAMENTO FICT" });
+    expect(e.assunto).toBe(`${E.ASSUNTO_PADRAO} - SAP 123456`);
+    expect(e.linhas).toEqual([["Descrição", "Rolamento de teste"], ["Código SAP", "123456"], ["Descrição no catálogo", "ROLAMENTO FICT"],
+      ["Equipamento", "EQ-001 – Equipamento Teste"], ["Observação", "Urgente"], ["Solicitado por", "Fulano Fictício em 01/11/2026"]]);
+    expect(e.texto).toContain("Solicito a inclusão do material abaixo no almoxarifado");
+    expect(e.texto).toContain("A foto do material segue em anexo.");
+    expect(e.texto).toContain("PCM Fictício");
+    // HTML escapado
+    const h = E.montarEmail(ped({ descricao: "<script>x</script>" }), D, { remetente: "P" }).html;
+    expect(h).not.toContain("<script>");
+    expect(h).toContain("&lt;script&gt;");
+  });
+
+  it(".eml (rascunho com anexo) e mailto", () => {
+    const e = E.montarEmail(p, D, { remetente: "P" });
+    const m = E.eml(D, e, { foto, bytes: new Uint8Array([1, 2, 3]) }, "fronteira");
+    expect(m.startsWith("X-Unsent: 1\r\nTo: a@exemplo.invalid\r\nCc: b@exemplo.invalid\r\nSubject: =?UTF-8?B?")).toBe(true);
+    // nenhuma linha passa de 998 caracteres, nem com 40 destinatários; palavras codificadas até 75
+    const muitos = Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`);
+    const grande = E.eml({ ...D, para: muitos, cc: muitos }, e, null);
+    expect(Math.max(...grande.split("\r\n").map((l) => l.length))).toBeLessThanOrEqual(998);
+    expect(Math.max(...(grande.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? []).map((w) => w.length))).toBeLessThanOrEqual(75);
+    expect(m).toContain('boundary="fronteira"');
+    expect(m).toContain('Content-Type: image/jpeg; name="foto.jpg"');
+    expect(m).toContain("AQID");
+    expect(m.trimEnd().endsWith("--fronteira--")).toBe(true);
+    const assunto = m.slice(m.indexOf("Subject: "), m.indexOf("\r\nMIME-Version"));
+    expect([...assunto.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)].map((x) => Buffer.from(x[1], "base64").toString()).join("")).toBe(e.assunto);
+    expect(E.eml({ ...D, cc: [] }, e, null)).not.toContain("Cc:");
+    const link = E.mailto(D, e);
+    expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
+    expect(link).toContain("cc=b%40exemplo.invalid");
+    expect(decodeURIComponent(link)).toContain("está no site");
+    // link longo (observação grande, 40 em Cc) fica abaixo do limite
+    const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
+    const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
+    expect(E.mailto(muitosCc, longo).length).toBeLessThanOrEqual(E.MAX_MAILTO);
+    expect(E.mailto(muitosCc, longo).startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
   });
 });

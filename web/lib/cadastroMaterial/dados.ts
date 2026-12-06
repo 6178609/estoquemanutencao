@@ -9,24 +9,25 @@ import { LIMITE_DOCUMENTO, tipoDocumento } from "../dados/documentos";
 import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
+import { ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, destinatariosDe, eml, mailto, montarEmail, validarDestinatarios } from "./email";
 import {
-  type Acao, AG_ALMOX, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
-  paraGravar, podeEditar, proximaSituacao, validarEntrada,
+  type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
+  paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, validarEntrada,
 } from "./regras";
 
 /**
  * Gravação dos pedidos de cadastro de material (regras em ./regras.ts). Tudo passa por gravarCadastroLote, que relê e
  * reaplica se outra pessoa gravou no meio; as regras são conferidas de novo sobre o pedido relido. Fotos em
  * app/documentos/pedidos_material/<pedido>/<arquivo>, um arquivo novo a cada envio (na demonstração, na memória).
- * Ao validar, o SAP entra em `materiais` do equipamento em cadastro_equipamentos.json. Testado em
+ * Ao marcar o e-mail como enviado, o SAP entra em `materiais` do equipamento em cadastro_equipamentos.json. Testado em
  * testes/cadastroMaterial.test.ts.
  */
 const PASTA = "app/documentos/pedidos_material";
 const ARQ_EQUIPAMENTOS = "cadastro_equipamentos.json";
 const TIPOS_FOTO = ["image/jpeg", "image/png", "image/webp"];
 const MUDOU = "O pedido já mudou de situação; atualize a página.";
-const SO_DONO = "Só quem lançou edita ou exclui, e só enquanto aguarda o almoxarifado.";
-const ACOES: readonly Acao[] = ["aprovar", "recusar", "chegou", "validar", "recusar_chegada"];
+const SO_DONO = "Só quem lançou (ou o PCM) edita ou exclui, e só enquanto aguarda o envio.";
+const ACOES: readonly Acao[] = ["enviar", "cancelar", "reabrir"];
 // demonstração: na memória do processo (globalThis, como os cadastros da demonstração: a rota e a página podem ter
 // cópias separadas deste módulo), já com as fotos dos pedidos fictícios
 const globalDemo = globalThis as unknown as { __cmFotosPedidosDemo?: Map<string, Uint8Array> };
@@ -40,10 +41,9 @@ type Anexo = { nome: string; bytes: Uint8Array };
 /** Só para os testes: os caminhos das fotos guardadas na demonstração. */
 export const _fotosGuardadas = () => [...demo.keys()];
 
-/** Aprova pelo Almoxarifado/PCM quem vê a aba e está marcado em Usuários (Terceiro nunca; administrador não ganha nada). */
-export function papelDe(u: { login: string; aprova_almox?: unknown; aprova_pcm?: unknown; funcao?: string }, veAba: boolean): Papel {
-  const pode = veAba && u.funcao !== "terceiro";
-  return { login: u.login, almox: pode && u.aprova_almox === true, pcm: pode && u.aprova_pcm === true };
+/** PCM (envia o e-mail) = quem vê a aba e está marcado em Usuários (Terceiro nunca; administrador não ganha nada). */
+export function papelDe(u: { login: string; aprova_pcm?: unknown; funcao?: string }, veAba: boolean): Papel {
+  return { login: u.login, pcm: veAba && u.funcao !== "terceiro" && u.aprova_pcm === true };
 }
 
 export async function lerPedidos(fresco = false): Promise<Pedido[]> {
@@ -130,7 +130,7 @@ export async function lancarPedido(p: Papel, e: EntradaPedido, foto: Anexo, por:
   const em = agora();
   const ped: Pedido = {
     id, descricao: c.descricao, sap: c.sap, equipamento: { tag: c.tag, nome: c.nome }, observacao: c.observacao, foto: f,
-    fotoChegada: null, situacao: AG_ALMOX, criadoPor: p.login, criadoEm: em, historico: [{ em, por, acao: "lancar" }],
+    fotoChegada: null, situacao: AG_ENVIO, criadoPor: p.login, criadoEm: em, historico: [{ em, por, acao: "lancar" }],
   };
   try {
     await gravarCadastroLote(ARQ_PEDIDOS, { [id]: (atual) => {
@@ -182,7 +182,7 @@ export async function excluirPedido(p: Papel, id: string, por: string): Promise<
 }
 
 // ----------------------------------------------------------------------------
-// Etapas (Almoxarifado e PCM)
+// Etapas do PCM: enviar (marcar o e-mail como enviado), cancelar e reabrir
 // ----------------------------------------------------------------------------
 /**
  * Acrescenta o SAP em `materiais` do equipamento (sem duplicar). Equipamento só no IH08 (em uso) ganha um item novo no
@@ -205,34 +205,52 @@ async function vincular(tag: string, nome: string, sap: string, por: string): Pr
   return achou ? "" : "Equipamento não encontrado no cadastro: vincule à mão.";
 }
 
-export async function agir(p: Papel, id: string, acao: Acao, motivo: string, fotoChegada: Anexo | null, por: string): Promise<{ aviso?: string }> {
+export async function agir(p: Papel, id: string, acao: Acao, motivo: string, por: string): Promise<{ aviso?: string }> {
   // lida antes de qualquer outra espera: é a situação que a pessoa viu
   const lido = await pedidoAgora(id);
   if (!ACOES.includes(acao)) throw new FonteErro("Ação inválida.");
   const mot = String(motivo ?? "").trim().slice(0, 300);
   const b = bloqueioDeAcao(p, lido, acao, mot);
   if (b) throw new FonteErro(b);
-  if (acao === "chegou" && !fotoChegada) throw new FonteErro("Anexe a foto do material recebido.");
-  const nova = acao === "chegou" ? await gravarFoto(id, fotoChegada) : null;
-  let antiga = "";
-  try {
-    await alterarPedido(lido, por, (atual) => {
-      const m = bloqueioDeAcao(p, atual, acao, mot);
-      if (m) throw new FonteErro(m);
-      antiga = nova ? atual.fotoChegada?.arquivo ?? "" : "";
-      return {
-        ...atual, situacao: proximaSituacao(atual.situacao, acao)!, fotoChegada: nova ?? atual.fotoChegada,
-        historico: [...atual.historico, { em: agora(), por, acao, ...(["recusar", "recusar_chegada"].includes(acao) ? { motivo: mot } : {}) }],
-      };
-    });
-  } catch (err) {
-    if (nova) await apagarFoto(id, nova.arquivo);
-    throw err;
-  }
-  if (antiga) await apagarFoto(id, antiga);
-  const aviso = acao === "validar" ? await vincular(lido.equipamento.tag, lido.equipamento.nome, lido.sap, por) : "";
-  void registrar(por, "cadastro_material", id, acao === "validar" ? { acao, sap: lido.sap, tag: lido.equipamento.tag } : { acao });
+  await alterarPedido(lido, por, (atual) => {
+    const m = bloqueioDeAcao(p, atual, acao, mot);
+    if (m) throw new FonteErro(m);
+    return {
+      ...atual, situacao: proximaSituacao(atual.situacao, acao)!,
+      historico: [...atual.historico, { em: agora(), por, acao, ...(acao === "cancelar" ? { motivo: mot } : {}) }],
+    };
+  });
+  const aviso = acao === "enviar" ? await vincular(lido.equipamento.tag, lido.equipamento.nome, lido.sap, por) : "";
+  void registrar(por, "cadastro_material", id, acao === "enviar" ? { acao, sap: lido.sap, tag: lido.equipamento.tag } : { acao });
   return aviso ? { aviso } : {};
+}
+
+// ----------------------------------------------------------------------------
+// E-mail (destinatários da aba e o rascunho para o Outlook)
+// ----------------------------------------------------------------------------
+export async function lerDestinatarios(): Promise<Destinatarios> {
+  return destinatariosDe(await lerCadastro(ARQ_EMAIL));
+}
+
+/** Só o PCM grava os destinatários e o assunto padrão. */
+export async function gravarDestinatarios(p: Papel, e: { para: string; cc: string; assunto: string }, por: string): Promise<void> {
+  if (!p.pcm) throw new FonteErro("Só o PCM altera os destinatários do e-mail.");
+  const v = validarDestinatarios(e);
+  if ("erro" in v) throw new FonteErro(v.erro);
+  await gravarCadastroLote(ARQ_EMAIL, { [CHAVE_EMAIL]: { ...v.dados } }, por);
+  void registrar(por, "cadastro_material", "destinatarios", { para: v.dados.para.length, cc: v.dados.cc.length });
+}
+
+/** O rascunho .eml do pedido (com a foto) e o mailto: de reserva; só o PCM. */
+export async function emailDoPedido(p: Papel, id: string, remetente: string, catalogo?: string): Promise<{ eml: string; mailto: string; arquivo: string }> {
+  const ped = await pedidoAgora(id);
+  if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM abre o e-mail, e não de pedido cancelado.");
+  const d = await lerDestinatarios();
+  const e = montarEmail(ped, d, { remetente, catalogo });
+  const foto = ped.foto ? await lerFoto(id, "pedido") : null;
+  // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
+  const anexo = foto && ped.foto ? { foto: { ...ped.foto, tipo: foto.tipo }, bytes: foto.bytes } : null;
+  return { eml: eml(d, e, anexo), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
 }
 
 /** A foto do pedido ou da chegada (quem pode ver é conferido na rota). */

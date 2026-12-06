@@ -13,13 +13,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const ABA = "cadastro_material";
-const ETAPAS: readonly string[] = ["aprovar", "recusar", "chegou", "validar", "recusar_chegada"];
+const ETAPAS: readonly string[] = ["enviar", "cancelar", "reabrir"];
 const MB = Math.round(LIMITE_DOCUMENTO / 1_000_000);
 const semZeros = (v: string) => v.replace(/^0+/, "");
 
 /**
- * Foto de um pedido (?p=&f=pedido|chegada), planilha dos pedidos filtrados (?planilha=1&situacao=&mes=&q=) ou a
- * descrição de um código SAP no catálogo (?sap=). Tudo só para quem tem a aba.
+ * Foto de um pedido (?p=&f=pedido|chegada), planilha dos pedidos filtrados (?planilha=1&situacao=&mes=&q=), a
+ * descrição de um código SAP no catálogo (?sap=) ou o rascunho do e-mail do pedido para o Outlook (?eml=<pedido>, só o PCM).
+ * Tudo só para quem tem a aba.
  */
 export async function GET(req: NextRequest) {
   const u = await autorizar(ABA);
@@ -33,6 +34,25 @@ export async function GET(req: NextRequest) {
     const item = itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(sap));
     const descricao = (item?.descricaoCurta || item?.descrCompleta || "").trim() || null;
     return NextResponse.json({ descricao }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  const emlDe = p.get("eml");
+  if (emlDe !== null) {
+    if (!cad.papelDe(u, true).pcm) return new NextResponse("Só o PCM abre o e-mail do pedido.", { status: 403 });
+    try {
+      const ped = (await cad.lerPedidos(true)).find((x) => x.id === emlDe);
+      const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];
+      const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
+      const r = await cad.emailDoPedido(cad.papelDe(u, true), emlDe, u.nome || u.login, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined);
+      registrar(u.login, "exportacao", "cadastro_material.eml", { pedido: emlDe });
+      return new NextResponse(r.eml, { headers: { "Content-Type": "message/rfc822",
+        "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff" } });
+    } catch (e) {
+      if (e instanceof FonteErro) return new NextResponse(e.message, { status: 403 });
+      console.error("cadastro de material (e-mail):", e);
+      return new NextResponse("Não foi possível montar o e-mail agora.", { status: 500 });
+    }
   }
 
   if (p.get("planilha")) {
@@ -57,9 +77,9 @@ export async function GET(req: NextRequest) {
 }
 
 /** Ações que podem enviar foto: só elas passam pelo limite de envios. */
-const COM_FOTO = ["lancar", "editar", "chegou"];
+const COM_FOTO = ["lancar", "editar"];
 
-/** Ações da aba (formulário multipart): lançar, editar, excluir e as etapas do Almoxarifado e do PCM. */
+/** Ações da aba (formulário multipart): lançar, editar, excluir, as etapas do PCM e os destinatários do e-mail. */
 export async function POST(req: NextRequest) {
   const u = await autorizar(ABA);
   if (!u) return NextResponse.json({ erro: "Sem acesso à aba Cadastro de material." }, { status: 403 });
@@ -70,7 +90,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ erro: `Pedido inválido (foto maior que ${MB} MB?).` }, { status: 400 });
   }
   const s = (k: string) => String(form.get(k) ?? "");
-  // limite só nas ações que enviam foto (aprovar, recusar, validar e excluir não gravam arquivo)
+  // limite só nas ações que enviam foto (as etapas, os destinatários e excluir não gravam arquivo)
   if (COM_FOTO.includes(s("acao")) && u.demo !== true && !podeEnviar(`cadastro_material:${u.login}`)) {
     return NextResponse.json({ erro: "Muitas alterações em pouco tempo. Espere alguns minutos." }, { status: 429 });
   }
@@ -92,7 +112,8 @@ export async function POST(req: NextRequest) {
       await cad.lancarPedido(papel, entrada, foto, por);
     } else if (acao === "editar") await cad.editarPedido(papel, s("id"), entrada, foto, por);
     else if (acao === "excluir") await cad.excluirPedido(papel, s("id"), por);
-    else if (ETAPAS.includes(acao)) ({ aviso } = await cad.agir(papel, s("id"), acao as Acao, s("motivo"), foto, por));
+    else if (ETAPAS.includes(acao)) ({ aviso } = await cad.agir(papel, s("id"), acao as Acao, s("motivo"), por));
+    else if (acao === "destinatarios") await cad.gravarDestinatarios(papel, { para: s("para"), cc: s("cc"), assunto: s("assunto") }, por);
     else return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });
     return NextResponse.json(aviso ? { ok: true, aviso } : { ok: true });
   } catch (e) {

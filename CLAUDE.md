@@ -49,8 +49,13 @@
 - **Pedido de acesso só para quem não tem usuário (pedido do PCM, 17/11/2026):** a tela de entrada recusa o pedido de quem já
   tem usuário (mesmo Número Pessoal, também com zeros à esquerda, ou mesmo nome completo) e o segundo pedido da mesma pessoa
   enquanto o primeiro espera; a aprovação confere de novo (`jaTemUsuario` em `web/lib/auth/solicitacoes.ts`).
-- **Cadastro de material:** aprovadores marcados em Usuários (Almoxarifado / PCM); Terceiro nunca aprova; só aprova quem vê a
-  aba (regras em `web/lib/cadastroMaterial/`).
+- **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
+  rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": baixa um `.eml` com "X-Unsent: 1"
+  (o Outlook abre como rascunho) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO - INCLUSÃO DE MATERIAL NO
+  ALMOXARIFADO - SAP <n>", o texto com os dados do pedido e a foto em anexo (reserva `mailto:` sem anexo); depois "Marcar como enviado"
+  (vincula o SAP ao equipamento), "Cancelar" (motivo) e "Reabrir". Sem validação do almoxarifado; pedidos antigos são lidos nas situações
+  novas. Destinatários só no repositório de dados (`cadastro_material_email.json`, editados pelo PCM na aba). Regras em
+  `web/lib/cadastroMaterial/` (`email.ts` para o e-mail), rota `?eml=<pedido>`.
 
 ## Abas excluídas (pedido do usuário, 30/11/2026; Planta 3D e Indicadores SIM (MP) em 06/12/2026)
 - Saíram do site: Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades, Mão de obra e backlog,

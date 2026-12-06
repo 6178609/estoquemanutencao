@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, LoaderCircle, PackageCheck, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { Check, LoaderCircle, Mail, Pencil, Plus, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
@@ -131,12 +131,14 @@ export function NovoPedido() {
   return <FormPedido aoFechar={() => setAberto(false)} aoGravar={() => { setAberto(false); setOk("Pedido lançado."); }} />;
 }
 
-export interface Permissoes { editar: boolean; aprovar: boolean; recusar: boolean; chegou: boolean; validar: boolean; recusarChegada: boolean }
+export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean; email: boolean }
+export interface LinksEmail { eml: string; mailto: string; semDestinatarios: boolean }
 
 /** Ações de um pedido: só as que valem para quem está vendo (conferidas de novo no servidor). */
-export function AcoesPedido({ pedido, pode }: { pedido: PedidoTela; pode: Permissoes }) {
+export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode: Permissoes; email?: LinksEmail }) {
   const a = useAcao();
-  const [aberto, setAberto] = useState<"" | "editar" | "recusar" | "recusar_chegada" | "chegou">("");
+  const [aberto, setAberto] = useState<"" | "editar" | "cancelar">("");
+  const [baixou, setBaixou] = useState(false);
   const base = { id: pedido.id };
   const algum = Object.values(pode).some(Boolean);
   const fechar = () => setAberto("");
@@ -149,47 +151,22 @@ export function AcoesPedido({ pedido, pode }: { pedido: PedidoTela; pode: Permis
 
   if (aberto === "editar") return <FormPedido pedido={pedido} aoFechar={fechar} aoGravar={fechar} />;
 
-  if (aberto === "recusar" || aberto === "recusar_chegada") {
+  if (aberto === "cancelar") {
     return (
-      <form className="space-y-3" aria-label={aberto === "recusar" ? "Recusar pedido" : "Recusar chegada"}
+      <form className="space-y-3" aria-label="Cancelar pedido"
         onSubmit={async (e) => {
           e.preventDefault();
           const motivo = String(new FormData(e.currentTarget).get("motivo") ?? "").trim();
-          if (await a.rodar({ ...base, acao: aberto, motivo })) fechar();
+          if (await a.rodar({ ...base, acao: "cancelar", motivo })) fechar();
         }}>
-        <Campo rotulo="Motivo da recusa" name="motivo" autoComplete="off" required minLength={3} maxLength={300} autoFocus
-          dica={aberto === "recusar_chegada" ? "O pedido volta para o Almoxarifado anexar outra foto." : "O pedido fica recusado."} />
+        <Campo rotulo="Motivo do cancelamento" name="motivo" autoComplete="off" required minLength={3} maxLength={300} autoFocus
+          dica="O pedido fica cancelado; o PCM pode reabrir depois." />
         {recado}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={a.ocupado} aria-busy={a.ocupado} className={BOTAO_COMPACTO}>
-            {a.ocupado ? <LoaderCircle className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Confirmar recusa
+            {a.ocupado ? <LoaderCircle className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Confirmar cancelamento
           </button>
-          <button type="button" onClick={fechar} className={BOTAO_LINHA}>Cancelar</button>
-        </div>
-      </form>
-    );
-  }
-
-  if (aberto === "chegou") {
-    return (
-      <form className="space-y-3" aria-label="Marcar chegada"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          form.set("acao", "chegou");
-          form.set("id", pedido.id);
-          if (await a.rodar(form)) fechar();
-        }}>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-texto">Foto do material recebido (câmera ou arquivo, até {MB} MB)</span>
-          <input name="foto" type="file" accept="image/*" capture="environment" required className={ARQUIVO} />
-        </label>
-        {recado}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={a.ocupado} aria-busy={a.ocupado} className={BOTAO_COMPACTO}>
-            {a.ocupado ? <LoaderCircle className="size-3.5 animate-spin" /> : <PackageCheck className="size-3.5" />} Confirmar chegada
-          </button>
-          <button type="button" onClick={fechar} className={BOTAO_LINHA}>Cancelar</button>
+          <button type="button" onClick={fechar} className={BOTAO_LINHA}>Voltar</button>
         </div>
       </form>
     );
@@ -199,25 +176,21 @@ export function AcoesPedido({ pedido, pode }: { pedido: PedidoTela; pode: Permis
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {pode.aprovar && (
-          <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "aprovar" })} className={BOTAO_COMPACTO}>
-            <Check className="size-3.5" /> Aprovar
+        {pode.email && email && (
+          <a href={email.eml} download onClick={() => setBaixou(true)} className={BOTAO_COMPACTO}
+            title="Baixa o e-mail pronto (com a foto em anexo); abra o arquivo e o Outlook mostra a mensagem para enviar">
+            <Mail className="size-3.5" /> Abrir e-mail no Outlook
+          </a>
+        )}
+        {pode.enviar && (
+          <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "enviar" })} className={BOTAO_LINHA}>
+            <Check className="size-3.5" /> Marcar como enviado
           </button>
         )}
-        {pode.recusar && <button type="button" disabled={a.ocupado} onClick={() => setAberto("recusar")} className={BOTAO_LINHA}><X className="size-3.5" /> Recusar</button>}
-        {pode.chegou && (
-          <button type="button" disabled={a.ocupado} onClick={() => setAberto("chegou")} className={BOTAO_COMPACTO}>
-            <PackageCheck className="size-3.5" /> Chegou
-          </button>
-        )}
-        {pode.validar && (
-          <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "validar" })} className={BOTAO_COMPACTO}>
-            <Check className="size-3.5" /> Validar
-          </button>
-        )}
-        {pode.recusarChegada && (
-          <button type="button" disabled={a.ocupado} onClick={() => setAberto("recusar_chegada")} className={BOTAO_LINHA}>
-            <X className="size-3.5" /> Recusar chegada
+        {pode.cancelar && <button type="button" disabled={a.ocupado} onClick={() => setAberto("cancelar")} className={BOTAO_LINHA}><X className="size-3.5" /> Cancelar</button>}
+        {pode.reabrir && (
+          <button type="button" disabled={a.ocupado} onClick={() => confirm("Voltar o pedido para “Aguardando envio”?") && void a.rodar({ ...base, acao: "reabrir" })} className={BOTAO_LINHA}>
+            <RotateCcw className="size-3.5" /> Reabrir
           </button>
         )}
         {pode.editar && (
@@ -232,7 +205,62 @@ export function AcoesPedido({ pedido, pode }: { pedido: PedidoTela; pode: Permis
         )}
         {a.ocupado && <LoaderCircle className="size-4 animate-spin text-texto-3" aria-label="Gravando" />}
       </div>
+      {pode.email && email?.semDestinatarios && (
+        <p className="text-[12px] text-[var(--selo-critico-texto)]">Sem destinatários: preencha “Destinatários do e-mail” no topo da aba.</p>
+      )}
+      {pode.email && email && baixou && (
+        <p className="text-[12px] text-texto-3" role="status">
+          Abra o arquivo baixado: o Outlook mostra o e-mail pronto, com a foto em anexo. Depois de enviar, clique em “Marcar como enviado”.
+          {" "}Não abriu? <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">Abrir sem o anexo</a> e anexe a foto à mão.
+        </p>
+      )}
       {recado}
     </div>
+  );
+}
+
+/** Destinatários e assunto padrão do e-mail (só o PCM vê e grava). */
+export function EditorDestinatarios({ para, cc, assunto }: { para: string; cc: string; assunto: string }) {
+  const a = useAcao();
+  const [aberto, setAberto] = useState(!para);
+  const id = useId();
+  const total = (t: string) => t.split(/[;,\n]+/).filter((x) => x.trim()).length;
+  if (!aberto) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-cartao border border-borda bg-superficie px-4 py-3 text-[13px] text-texto-2">
+        <Mail className="size-4 text-texto-3" />
+        <span>E-mail: <b>{total(para)}</b> em “Para” e <b>{total(cc)}</b> em “Cc” · assunto “{assunto}”</span>
+        <button type="button" onClick={() => setAberto(true)} className={BOTAO_LINHA}><Pencil className="size-3.5" /> Destinatários</button>
+        {a.aviso && <Mensagem tipo="ok">{a.aviso}</Mensagem>}
+      </div>
+    );
+  }
+  return (
+    <form className="space-y-3 rounded-cartao border border-borda bg-superficie p-4" aria-labelledby={id}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        f.set("acao", "destinatarios");
+        if (await a.rodar(f)) setAberto(false);
+      }}>
+      <h3 id={id} className="text-[14px] font-semibold text-texto">Destinatários do e-mail</h3>
+      <p className="text-[12.5px] text-texto-3">E-mails separados por ponto e vírgula, vírgula ou linha. Ficam guardados só no repositório de dados.</p>
+      <label className="block">
+        <span className="mb-1.5 block text-[13px] font-semibold text-texto">Para</span>
+        <textarea name="para" rows={2} required defaultValue={para} spellCheck={false} className={`${ENTRADA} h-auto py-2`} />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-[13px] font-semibold text-texto">Cc</span>
+        <textarea name="cc" rows={3} defaultValue={cc} spellCheck={false} className={`${ENTRADA} h-auto py-2`} />
+      </label>
+      <Campo rotulo="Assunto padrão" name="assunto" defaultValue={assunto} maxLength={150} dica="O número SAP do pedido é acrescentado no fim." />
+      {a.erro && <Mensagem>{a.erro}</Mensagem>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={a.ocupado} aria-busy={a.ocupado} className={BOTAO_COMPACTO}>
+          {a.ocupado ? <LoaderCircle className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Salvar
+        </button>
+        {para && <button type="button" onClick={() => setAberto(false)} className={BOTAO_LINHA}>Fechar</button>}
+      </div>
+    </form>
   );
 }
