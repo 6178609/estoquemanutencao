@@ -52,9 +52,10 @@
 - **Cadastro de material:** aprovadores marcados em Usuários (Almoxarifado / PCM); Terceiro nunca aprova; só aprova quem vê a
   aba (regras em `web/lib/cadastroMaterial/`).
 
-## Abas excluídas (pedido do usuário, 30/11/2026)
-- Saíram do site: Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades, Mão de obra e backlog
-  e Gerenciador de HH (`ABAS_EXCLUIDAS` em `web/lib/navegacao.ts`; ficam fora mesmo marcadas na lista de um usuário; o endereço
+## Abas excluídas (pedido do usuário, 30/11/2026; Planta 3D e Indicadores SIM (MP) em 06/12/2026)
+- Saíram do site: Qualidade dos dados, Cartão de crédito, Programação de paradas, Execução das atividades, Mão de obra e backlog,
+  Gerenciador de HH, Planta 3D e Indicadores SIM (MP) (código, rota `/api/planta_3d` e satélite apagados; a base do SIM ainda pode
+  ser enviada em Fontes de dados, sem tela) (`ABAS_EXCLUIDAS` em `web/lib/navegacao.ts`; ficam fora mesmo marcadas na lista de um usuário; o endereço
   antigo leva ao Painel). O cadastro da equipe e as ausências (`hh_disponibilidade.json`) continuam valendo para Controle de HH,
   Treinamentos e férias, Mapa 52 e indicadores; férias e treinamentos seguem lançados em Treinamentos e férias.
 - **Equipe no Controle de HH (pedido do usuário, 30/11/2026):** a edição do Gerenciador de HH (cadastro da equipe, jornada, %
@@ -129,6 +130,11 @@
   (`csvInclusao`/`scriptInclusao`) com o nº da operação, só código válido, operação confirmada que ainda existe (ou alta, opcional),
   material fora de toda a lista (uma vez por lista; repetidos somados numa linha); ATIVOS por `identificarAtivo`; qtd = qtd instalada.
 
+## Requisições dentro de Custos (pedido do usuário, 06/12/2026)
+- Requisições virou a sub-aba "Requisições" da aba Custos (`/custos?visao=Requisições`, `AbasVisao`; tela em
+  `app/(app)/custos/_requisicoes/`), com o acesso da aba `custos`; `/requisicoes` redireciona para lá e o CSV `/api/requisicoes`
+  confere `custos`. O id antigo `requisicoes` está em `ABAS_EXCLUIDAS` (quem só tinha Requisições na lista precisa ganhar Custos).
+
 ## Custo dos materiais (base `custo_material`, pedido do usuário, 26/11/2026)
 - Preço médio do SAP (standard quando o médio é 0; os dois 0 = "sem preço") em `bases/CUSTO_MATERIAL.parquet`, enviado em Fontes de
   dados (recorte em `lib/leitura/custoMaterial.ts`, leitura `lib/dados/custo.ts` + `custoMaterial.ts`). Só quem vê a aba Custos
@@ -155,44 +161,6 @@
 - Backlog: todas as notas da IW28. **Tx Conversão NOTAS = DISTINCTCOUNT(Ordem) ÷ DISTINCTCOUNT(Nota)**, com a semântica do DAX: havendo
   nota sem ordem, o vazio conta como 1 ordem distinta no numerador (`resumoNotas`); o cartão "Ordens" mostra as distintas sem o vazio.
 - O preparo lê também Conds.instal. (IW38/IW38OP), Localização e Campo de ordenação (IW38OP) e Campo de ordenação (IW28), campos opcionais.
-
-## Planta 3D (aba `planta_3d`, pedido do usuário, 30/11/2026)
-- A fábrica em 3D (grupo Visão geral), no estilo do vídeo "WareTrack" com a paleta do site. Spec `docs/superpowers/specs/2026-11-30-planta-3d-design.md`.
-  Regras puras em `web/lib/planta3d/regras.ts` (área = Denominação do loc.instalação; semáforo: vermelho = quebra em 7 dias ou ≥ 6 ordens
-  abertas por equipamento ativo, amarelo = quebra no período ou ≥ 3; inativos fora pela regra `inativo`; preventivas/Tx. Execução pela
-  regra do P1M; acompanhamento Nota → Ordem → Liberada → Em execução → Encerrada; rodapé Ordens/Quebras/Peças), servidor
-  `lib/planta3d/dados.ts`, rota `app/api/planta_3d` (detalhe, busca `casaTermos`, gravação). Testes `testes/planta3d*.test.ts`, e2e `e2e/planta3d.spec.ts`.
-- **Prédios em `lib/planta3d/layout.ts` (`PREDIOS_CONFIG`, marcados pelo usuário em 30/11/2026 sobre a vista de satélite — a imagem não vai
-  para o site):** Galpão 1 (GAL1), Galpão 2 (GAL2) e Galpão 3 (GAL3 = metade de baixo do Galpão 2), Almoxarifado, Fase 1 (hibernado, apagado),
-  ETE, Resíduos + Dry Blend, Gerador e subestação, Utilidades (UTIL, com os prédios do entorno) e Anexos (ADMIN); área → prédio por
-  palavra-chave no nome (DRY BLEND, ETE, GERADOR, ALMOX…) e depois pela Localização; o resto (DESEN, SRI, F26, 0001, vazio) vai para o ponto
-  "Outros" (um pino que abre as áreas agregadas). Cores da cena só dos tokens CSS (`lib/planta3d/paleta.ts`, teste confere).
-- Three.js só nesta aba (`dynamic`, InstancedMesh, quadro sob demanda; rótulos em DOM por cima do canvas — o `Html` do drei quebrava ao
-  desmontar). Celular (< 768 px), sem WebGL ou "reduzir movimento": planta 2D com o mesmo painel e rodapé. Custo e preço só com `podeVerValores`.
-- **Desempenho (otimizado e medido em 01/12/2026):** servidor com índices montados uma vez por versão das bases (`indexar`: operações
-  por ordem, nota da ordem, ordens com quebra, nome do equipamento — o clique não varre IW38OP/IW28) e resumo em cache por (versão das
-  bases = identidade das listas, período, `verValores`, `versaoLayout` do `planta_3d.json`); máquinas do resumo só com código/forma/alerta;
-  painel com até `MAX_EQUIP_DETALHE` (300) equipamentos. Cena: tudo repetido em InstancedMesh (prédios/cerca/vias numa malha só, ilhas em
-  duas, pinos em três), sombra de 1024 px refeita só quando a cena muda (`autoUpdate` desligado), `dpr` até 1,75, OrbitControls do
-  three (sem drei); rótulos sem sobreposição (prioridade: ilha escolhida, prédio com áreas, maior), reposicionados só quando a câmera muda
-  e escondidos ao girar; vista geral enquadra a fábrica inteira pelos cantos projetados (e o prédio escolhido ao trocar); detalhe
-  adiantado com o mouse parado sobre a área (memória de 1 min no cliente). Testes `testes/planta3dCache.test.ts` (cache e limites com a
-  fábrica fictícia do tamanho real de `testes/plantaGrande.ts`: resumo < 1,5 s, detalhe < 300 ms).
-- **Satélite (pedido do usuário, 01/12/2026):** chão da cena 3D com a imagem Esri World Imagery (ArcGIS Location Platform), botão
-  "Satélite / Maquete" (lembrado no navegador, `planta3d:fundo`) e a atribuição "Imagem: Esri, Maxar, Earthstar Geographics" sempre
-  visível. Tiles só pela rota `GET /api/planta_3d/satelite?z=&x=&y=` (aba `planta_3d`, fora da demonstração; host fixo
-  `ibasemaps-api.arcgis.com`, z 15–19 dentro da CAIXA de ~1,2 km em volta da fábrica, 8 s, 1 MB, só JPEG/PNG, cache privado de 7 dias
-  e LRU de 512 tiles no servidor — a CAIXA inteira tem 408 —, buscas simultâneas do mesmo tile juntas e no máximo 300 tiles novos por login a cada 10 min (429), para proteger a cota gratuita; `lib/planta3d/satelite.ts`). Chave só na Vercel (`ARCGIS_API_KEY`; passo a passo em
-  `docs/liberacoes.md`); sem ela, 404 e a cena fica na maquete. Duas camadas por textura única (`ChaoSatelite.tsx`): entorno z16 (≤ 9
-  tiles) e detalhe z18 (terreno + 60 m, ~9–16 tiles). Com satélite: sem cerca/vias/árvores/piso desenhados, prédios na altura real
-  (`altura` em `PREDIOS_CONFIG`: galpões 12 m, almox 10, anexos 4–5) em paredes translúcidas. Georreferência em `lib/planta3d/geo.ts`
-  (Web Mercator ↔ metros) + `GEO_REF` em `layout.ts`; "Editar planta" → "Alinhar ao satélite" (arrastar/escala/rotação, imagem por
-  baixo do plano) grava `geo:ref` no `planta_3d.json` (`validarGeoRef`: origem ≤ 400 m do centro, escala 0,5–2, rotação ±180°; "Salvar"
-  sem geo e "Restaurar grade" não apagam). Testes `testes/planta3dSatelite.test.ts`.
-- "Editar planta": só `podeEditar` fora de Terceiro/Manutentor e fora da demonstração; plano visto de cima (arrastar, redimensionar, girar,
-  setas), associação Localização/palavras → prédio; grava `planta_3d.json` inteiro (ilhas pelo nome da área, prédios `galpao:<chave>`,
-  `oculto` para tirar um da configuração), validado no servidor (`itensParaGravar`), auditoria `planta_3d_layout`/`planta_3d_restaurar`.
-  Demonstração: fábrica fictícia em `lib/planta3d/demo.ts`.
 
 ## Equipamentos repaginados (pedido do usuário, 30/11/2026)
 - Aba `equipamentos` com 4 sub-abas: **Equipamentos** (padrão: lista do IH08 inteiro, `app/(app)/equipamentos/Lista.tsx`), Gestão de

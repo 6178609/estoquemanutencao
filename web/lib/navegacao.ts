@@ -15,8 +15,6 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
     { id: "painel", titulo: "Painel Geral", icone: "LayoutDashboard", rota: "/painel" },
     { id: "busca", titulo: "Buscar", icone: "Search", rota: "/busca", oculta: true },
     { id: "suporte", titulo: "Suporte Técnico", icone: "LifeBuoy", rota: "/suporte" },
-    { id: "indicadores_sim", titulo: "Indicadores SIM (MP)", icone: "Gauge", rota: "/indicadores_sim" },
-    { id: "planta_3d", titulo: "Planta 3D", icone: "Box", rota: "/planta_3d" },
   ] },
   { titulo: "Confiabilidade", abas: [
     { id: "confiabilidade", titulo: "Quebras, MTBF e MTTR", icone: "ShieldCheck", rota: "/confiabilidade" },
@@ -41,7 +39,6 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
     { id: "custos", titulo: "Custos", icone: "Wallet", rota: "/custos" },
     { id: "estoque", titulo: "Estoque", icone: "Boxes", rota: "/estoque" },
     { id: "mro", titulo: "Gestão de MRO", icone: "Wrench", rota: "/mro" },
-    { id: "requisicoes", titulo: "Requisições", icone: "Receipt", rota: "/requisicoes" },
     { id: "cadastro_material", titulo: "Cadastro de material", icone: "PackagePlus", rota: "/cadastro_material" },
     { id: "ubm", titulo: "UBM (armário kanban)", icone: "Archive", rota: "/ubm" },
   ] },
@@ -52,7 +49,10 @@ export const GRUPOS: { titulo: string; abas: Aba[] }[] = [
 ];
 
 /** Abas excluídas do site (pedido do usuário, 30/11/2026): ficam fora mesmo se ainda marcadas na lista de um usuário. */
-export const ABAS_EXCLUIDAS: ReadonlySet<string> = new Set(["qualidade", "cartao", "programacao_paradas", "execucao", "mao_de_obra", "gestao_hh"]);
+export const ABAS_EXCLUIDAS: ReadonlySet<string> = new Set(["qualidade", "cartao", "programacao_paradas", "execucao", "mao_de_obra", "gestao_hh",
+  "indicadores_sim", "planta_3d",
+  // Requisições virou sub-aba de Custos (pedido do usuário, 06/12/2026): o id antigo some das listas
+  "requisicoes"]);
 
 export const TODAS = GRUPOS.flatMap((g) => g.abas.map((a) => a.id));
 

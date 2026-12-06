@@ -26,11 +26,11 @@ describe("aba Cadastro de material", () => {
     expect(podeVer({ login: "t", funcao: "terceiro" }, "cadastro_material")).toBe(false);
     expect(podeVer({ login: "m", funcao: "manutentor", abas: ["cadastro_material"] }, "cadastro_material")).toBe(true);
   });
-  it("no grupo Custos e suprimentos, logo após Requisições, com rota e ícone", () => {
+  it("no grupo Custos e suprimentos, logo após Gestão de MRO, com rota e ícone", () => {
     const g = GRUPOS.find((x) => x.titulo === "Custos e suprimentos")!;
     const a = g.abas.find((x) => x.id === "cadastro_material");
     expect(a).toMatchObject({ titulo: "Cadastro de material", icone: "PackagePlus", rota: "/cadastro_material" });
-    expect(g.abas.findIndex((x) => x.id === "cadastro_material")).toBe(g.abas.findIndex((x) => x.id === "requisicoes") + 1);
+    expect(g.abas.findIndex((x) => x.id === "cadastro_material")).toBe(g.abas.findIndex((x) => x.id === "mro") + 1);
   });
 });
 
@@ -108,9 +108,9 @@ describe("senha e login", () => {
   });
 });
 
-describe("aba nova Indicadores SIM (MP) e Manuais", () => {
+describe("aba Manuais", () => {
   it("liberadas para Líder e Analista; fora do padrão de Terceiro e Manutentor e de lista que não as marca", () => {
-    for (const aba of ["indicadores_sim", "manuais"]) {
+    for (const aba of ["manuais"]) {
       expect(podeVer({ login: "a", funcao: "lider", perfil: "leitor" }, aba)).toBe(true);
       expect(podeVer({ login: "b", funcao: "analista", perfil: "leitor" }, aba)).toBe(true);
       expect(podeVer({ login: "c", funcao: "terceiro", perfil: "editor" }, aba)).toBe(false);

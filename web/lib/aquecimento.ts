@@ -2,7 +2,6 @@ import "server-only";
 
 import { lerCadastro } from "./dados/cadastros";
 import { almoxarifado } from "./dados/bases";
-import { indicadoresSim, roadmapSim } from "./dados/indicadoresSim";
 import { contexto, resultados, serieMensal } from "./wcm/contexto";
 import { bases } from "./wcm/dados";
 import { ARQ_METAS } from "./wcm/indicadores";
@@ -32,13 +31,12 @@ async function medir(etapas: Etapas, nome: string, f: () => Promise<unknown>) {
 async function executar(): Promise<Etapas> {
   const etapas: Etapas = {};
   const t0 = Date.now();
-  // primeiro as bases do SAP (o grosso), junto com o estoque, os cadastros e as planilhas do SIM
+  // primeiro as bases do SAP (o grosso), junto com o estoque e os cadastros
   await Promise.all([
     medir(etapas, "bases_sap", () => bases()),
     medir(etapas, "estoque", () => almoxarifado()),
     medir(etapas, "cadastros", () => Promise.all(["usuarios.json", "cadastro_equipamentos.json", "cadastro_materiais.json", ARQ_METAS]
       .map((n) => lerCadastro(n)))),
-    medir(etapas, "sim", () => Promise.all([indicadoresSim(), roadmapSim()])),
   ]);
   // depois os indicadores do recorte padrão (mês atual, fábrica inteira), os mesmos do Início e do Painel
   await medir(etapas, "indicadores", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { filtrar, lerFiltro, ordenarReq } from "@/app/(app)/requisicoes/dados";
+import { filtrar, lerFiltro, ordenarReq } from "@/app/(app)/custos/_requisicoes/dados";
 import type { Requisicao } from "@/lib/wcm/preparo";
 import { dia } from "@/lib/wcm/util";
 

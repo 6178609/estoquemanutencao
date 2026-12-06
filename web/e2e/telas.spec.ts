@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { entrarNaDemo, telaAbriu } from "./apoio";
 
 // as telas mais usadas: cada uma abre, sem erro na página e sem bloqueio da CSP
-const TELAS = ["/", "/painel", "/estoque", "/ordens", "/equipamentos", "/mro", "/indicadores_sim", "/indicadores_sim?visao=roadmap", "/indicadores_sim?visao=causas",
+const TELAS = ["/", "/painel", "/estoque", "/ordens", "/equipamentos", "/mro", "/custos?visao=Requisi%C3%A7%C3%B5es",
   "/confiabilidade", "/saude", "/planos", "/planos?vista=mapa", "/mapa52", "/confiabilidade_tipos", "/confiabilidade?visao=Por tipo de ordem", "/cadastro_material", "/custos", "/custos?cmes=2026-01", "/dados", "/metas"];
 
 test("telas principais abrem sem erro", async ({ page }) => {
@@ -72,14 +72,6 @@ test("material cadastrado: foto do fabricante que não carrega não fica quebrad
   expect(erros).toEqual([]);
 });
 
-test("modos de causa: a nuvem de palavras abre os apontamentos da palavra clicada", async ({ page }) => {
-  const erros = await entrarNaDemo(page);
-  await telaAbriu(page, "/indicadores_sim?visao=causas&atalho=Tudo");
-  await page.getByRole("link", { name: /^rolamento:/i }).click();
-  await expect(page.getByRole("heading", { name: /Apontamentos com/ })).toBeVisible();
-  expect(erros).toEqual([]);
-});
-
 test("sem login, as telas mandam para a entrada", async ({ page }) => {
   await page.goto("/painel");
   await expect(page).toHaveURL(/\/entrar/);
@@ -118,7 +110,7 @@ test("custos: o filtro Pessoas (requisições) marca quem entra e põe o endere�
 
 test("requisições: o filtro Pessoas (requisições) também vale na aba e põe o endereço", async ({ page }) => {
   const erros = await entrarNaDemo(page);
-  await telaAbriu(page, "/requisicoes");
+  await telaAbriu(page, "/custos?visao=Requisi%C3%A7%C3%B5es");
   await page.getByRole("button", { name: /^Pessoas \(requisições\)/ }).click();
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Aplicar" }).click();
