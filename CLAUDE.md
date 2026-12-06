@@ -54,8 +54,12 @@
   (`outlook.office.com/mail/deeplink/compose`, pedido do usuário, 06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
   INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
   centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta quando o
-  link passa do limite, e copia a foto (PNG) antes de abrir a aba, para colar com Ctrl+V
-  (reserva: baixar a foto, o `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e a foto em anexo); depois "Marcar como enviado"
+  link passa do limite. O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha
+  "Solicitação de Inclusão" preenchida (`?xlsx=<pedido>`, só PCM; `lib/cadastroMaterial/planilha.ts`, mesmas colunas do modelo do
+  almoxarifado, Código … Data) para o PCM arrastar (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
+  dois anexos). O pedido tem os campos opcionais da planilha (UMB, quantidade, valor unitário, ponto de reabastecimento, retirada,
+  fornecedor, vida útil, classificação, status, origem, previsão, % participação; `DadosPlanilha` em `regras.ts`, número aceita
+  "1.368,52"); depois "Marcar como enviado"
   (vincula o SAP ao equipamento), "Cancelar" (motivo) e "Reabrir". Sem validação do almoxarifado; pedidos antigos são lidos nas situações
   novas. Destinatários só no repositório de dados (`cadastro_material_email.json`, editados pelo PCM na aba). Regras em
   `web/lib/cadastroMaterial/` (`email.ts` para o e-mail), rota `?eml=<pedido>`.

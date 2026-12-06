@@ -1,4 +1,4 @@
-import type { Foto, Pedido } from "./regras";
+import { type Pedido, solicitanteDe } from "./regras";
 
 /**
  * E-mail do pedido de cadastro de material (pedido do usuário, 06/12/2026): o PCM abre no Outlook (programa de e-mail
@@ -66,7 +66,10 @@ export interface DadosEmail { assunto: string; secoes: SecaoEmail[]; texto: stri
 /** Endereço do pedido no site (a lista filtrada pelo código SAP). */
 export const linkPedido = (site: string, p: Pick<Pedido, "sap">) => `${site.replace(/\/+$/, "")}/cadastro_material?${new URLSearchParams({ q: p.sap })}`;
 
-export const FRASE_FOTO = "A foto do material segue em anexo.";
+/** A frase dos anexos (a planilha vai sempre; a foto, quando há). */
+export const fraseAnexos = (comFoto: boolean) => comFoto
+  ? "Seguem em anexo a foto do material e a planilha de solicitação de inclusão preenchida."
+  : "Segue em anexo a planilha de solicitação de inclusão preenchida.";
 
 /**
  * Assunto e corpo descritivo do pedido (pedido do usuário, 06/12/2026): apresentação, seções numeradas (material,
@@ -75,7 +78,7 @@ export const FRASE_FOTO = "A foto do material segue em anexo.";
  * `remetente` assina; `catalogo` = descrição do SAP no catálogo; `ativo` = ficha do IH08; `link` = o pedido no site.
  */
 export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string; catalogo?: string; ativo?: FichaAtivo; link?: string }): DadosEmail {
-  const solicitante = p.historico.find((e) => e.acao === "lancar")?.por || p.criadoPor;
+  const solicitante = solicitanteDe(p);
   const so = (pares: [string, string | undefined][]) => pares.filter((x): x is [string, string] => !!x[1]?.trim()).map(([k, v]) => [k, v.trim()] as [string, string]);
   const a = o.ativo ?? {};
   const equipamento = p.equipamento.nome ? `${p.equipamento.tag} – ${p.equipamento.nome}` : p.equipamento.tag;
@@ -91,7 +94,7 @@ export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string;
   const abertura = "Prezados,";
   const intro = `Solicito, por gentileza, a inclusão do material SAP ${p.sap} no almoxarifado como material improdutivo, `
     + `para que fique disponível em estoque para a manutenção do equipamento ${p.equipamento.tag}. Seguem abaixo os dados do pedido registrado na Central de Manutenção.`;
-  const foto = p.foto ? FRASE_FOTO : "";
+  const foto = fraseAnexos(!!p.foto);
   const fecho = "Peço, por favor, a confirmação assim que o material for incluído no almoxarifado (código e endereço de armazenagem). Em caso de dúvida, fico à disposição.";
   const assinatura = ["Atenciosamente,", o.remetente, "PCM – Manutenção"].filter(Boolean);
   const texto = [abertura, "", intro, "",
@@ -99,7 +102,7 @@ export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string;
     ...(foto ? [foto, ""] : []), fecho, "", ...assinatura].join("\r\n");
   const compacto = [abertura, "", `Solicito a inclusão do material SAP ${p.sap} no almoxarifado (material improdutivo) para a manutenção do equipamento ${p.equipamento.tag}.`, "",
     ...secoes.flatMap((s) => [s.titulo.toUpperCase(), ...s.linhas.filter(([k]) => k !== "Tipo").map(([k, v]) => `${k}: ${v}`), ""]),
-    ...(foto ? [foto, ""] : []), "Peço a confirmação após a inclusão (código e endereço de armazenagem).", "", ...assinatura].join("\r\n");
+    p.foto ? "Anexos: foto do material e planilha de inclusão." : "Anexo: planilha de inclusão.", "", "Peço a confirmação após a inclusão (código e endereço de armazenagem).", "", ...assinatura].join("\r\n");
   const h = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const td = "padding:6px 10px;border:1px solid #d0d7d3;vertical-align:top";
   const valor = (k: string, v: string) => k === "Pedido no site" && /^https?:\/\//.test(v) ? `<a href="${h(v)}">${h(v)}</a>` : h(v);
@@ -128,8 +131,11 @@ function cabecalho(v: string): string {
   return partes.map((x) => `=?UTF-8?B?${Buffer.from(x).toString("base64")}?=`).join("\r\n ");
 }
 
-/** Mensagem .eml (rascunho não enviado) com o texto, o HTML e a foto em anexo. */
-export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes: Uint8Array } | null, fronteira = "cm-" + Date.now().toString(36)): string {
+/** Um anexo do .eml (`nome` já com a extensão). */
+export interface AnexoEmail { nome: string; tipo: string; bytes: Uint8Array }
+
+/** Mensagem .eml (rascunho não enviado) com o texto, o HTML e os anexos (foto e planilha). */
+export function eml(d: Destinatarios, e: DadosEmail, anexos: AnexoEmail[], fronteira = "cm-" + Date.now().toString(36)): string {
   const alt = `${fronteira}-alt`;
   const linhas = [
     "X-Unsent: 1",
@@ -155,12 +161,12 @@ export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes:
     b64(e.html),
     `--${alt}--`,
   ];
-  if (anexo) {
-    const ext = anexo.foto.tipo === "image/png" ? "png" : anexo.foto.tipo === "image/webp" ? "webp" : "jpg";
-    const base = anexo.foto.nome.replace(/\.[^.]*$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) || "foto";
+  for (const a of anexos) {
+    const ext = (a.nome.match(/\.([A-Za-z0-9]{1,5})$/)?.[1] ?? "bin").toLowerCase();
+    const base = a.nome.replace(/\.[^.]*$/, "").replace(/[^\w\-]+/g, "_").slice(0, 60) || "anexo";
     const nome = `${base}.${ext}`;
-    linhas.push(`--${fronteira}`, `Content-Type: ${anexo.foto.tipo}; name="${nome}"`, `Content-Disposition: attachment; filename="${nome}"`,
-      "Content-Transfer-Encoding: base64", "", b64(anexo.bytes));
+    linhas.push(`--${fronteira}`, `Content-Type: ${a.tipo}; name="${nome}"`, `Content-Disposition: attachment; filename="${nome}"`,
+      "Content-Transfer-Encoding: base64", "", b64(a.bytes));
   }
   linhas.push(`--${fronteira}--`, "");
   return linhas.join("\r\n");
@@ -174,16 +180,15 @@ export const MAX_MAILTO = 1900;
  * compacto; longo demais, corta o compacto pelo fim (o material vem primeiro) e só por último tira o Cc.
  */
 export function mailto(d: Destinatarios, e: DadosEmail): string {
-  const colar = (t: string) => t.replace(FRASE_FOTO, "Foto do material (colada abaixo):");
   const montar = (corpo: string, comCc: boolean) => {
     const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(comCc && d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
       `body=${encodeURIComponent(corpo)}`];
     return `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
   };
   for (const comCc of [true, false]) {
-    for (const t of [colar(e.texto), colar(e.compacto)]) if (montar(t, comCc).length <= MAX_MAILTO) return montar(t, comCc);
+    for (const t of [e.texto, e.compacto]) if (montar(t, comCc).length <= MAX_MAILTO) return montar(t, comCc);
     // corta por caractere (um emoji partido ao meio faria o encodeURIComponent falhar)
-    const letras = Array.from(colar(e.compacto));
+    const letras = Array.from(e.compacto);
     let n = letras.length;
     while (n > 0 && montar(`${letras.slice(0, n).join("")}…`, comCc).length > MAX_MAILTO) n -= 50;
     if (n > 200) return montar(`${letras.slice(0, n).join("")}…`, comCc);
@@ -196,12 +201,11 @@ export const OUTLOOK_WEB = "https://outlook.office.com/mail/deeplink/compose";
 /** O link do navegador aceita bem mais que o mailto:; acima disso vai o texto compacto. */
 export const MAX_OUTLOOK_WEB = 7000;
 
-/** Link do Outlook na Web com Para, Cc, assunto e o texto (a foto vai colada pelo PCM, copiada pelo site). */
+/** Link do Outlook na Web com Para, Cc, assunto e o texto (os anexos o PCM arrasta: o site baixa a foto e a planilha). */
 export function outlookWeb(d: Destinatarios, e: DadosEmail): string {
-  const colar = (t: string) => t.replace(FRASE_FOTO, "Foto do material (colada abaixo):");
   const montar = (corpo: string) => `${OUTLOOK_WEB}?${[
     `to=${encodeURIComponent(d.para.join(","))}`, ...(d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
     `subject=${encodeURIComponent(e.assunto)}`, `body=${encodeURIComponent(corpo)}`].join("&")}`;
-  const completo = montar(colar(e.texto));
-  return completo.length <= MAX_OUTLOOK_WEB ? completo : montar(colar(e.compacto));
+  const completo = montar(e.texto);
+  return completo.length <= MAX_OUTLOOK_WEB ? completo : montar(e.compacto);
 }

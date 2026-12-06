@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import * as E from "@/lib/cadastroMaterial/email";
+import { strFromU8, unzipSync } from "fflate";
+import * as P from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 
 /** Só dados fictícios. */
@@ -13,7 +15,7 @@ const foto: R.Foto = { nome: "foto.jpg", tipo: "image/jpeg", tamanho: 1000, arqu
 
 const ped = (x: Partial<R.Pedido> = {}): R.Pedido => ({
   id: "a1b2c3d4e5f6a1b2c3", descricao: "Rolamento de teste", sap: "123456", equipamento: { tag: "EQ-001", nome: "Equipamento Teste" },
-  observacao: "", foto, fotoChegada: null, situacao: R.AG_ENVIO, criadoPor: "dono1", criadoEm: "2026-11-01T10:00:00Z", historico: [], ...x,
+  observacao: "", foto, fotoChegada: null, situacao: R.AG_ENVIO, planilha: R.PLANILHA_VAZIA, criadoPor: "dono1", criadoEm: "2026-11-01T10:00:00Z", historico: [], ...x,
 });
 const entrada = (x: Partial<R.EntradaPedido> = {}): R.EntradaPedido =>
   ({ descricao: "Rolamento de teste", sap: "123456", tag: "EQ-001", observacao: "", ...x });
@@ -50,7 +52,7 @@ describe("cadastro de material: regras", () => {
     expect("erro" in R.validarEntrada(entrada({ descricao: "x".repeat(201) }), TAGS)).toBe(true);
     expect("erro" in R.validarEntrada(entrada({ observacao: "x".repeat(501) }), TAGS)).toBe(true);
     const ok = R.validarEntrada(entrada({ descricao: "  Rolamento 6205  ", sap: " 123456 ", tag: " EQ-002 ", observacao: " urgente " }), TAGS);
-    expect(ok).toEqual({ campos: { descricao: "Rolamento 6205", sap: "123456", tag: "EQ-002", observacao: "urgente" } });
+    expect(ok).toEqual({ campos: { descricao: "Rolamento 6205", sap: "123456", tag: "EQ-002", observacao: "urgente", planilha: R.PLANILHA_VAZIA } });
     expect("campos" in R.validarEntrada(entrada({ observacao: "x".repeat(500) }), TAGS)).toBe(true);
   });
 
@@ -191,7 +193,11 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     const e = await D.emailDoPedido(PC, id, "PCM Teste", "ROLAMENTO 6205 FICTÍCIO");
     expect(e.arquivo).toBe("pedido_material_SAP_9999901.eml");
     expect(e.eml).toContain("X-Unsent: 1");
-    expect(e.eml).toContain('Content-Disposition: attachment; filename="foto.jpg"');
+    expect(e.eml).toContain('Content-Disposition: attachment; filename="Foto_material_SAP_9999901.jpg"');
+    expect(e.eml).toContain('Content-Disposition: attachment; filename="Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"');
+    // a planilha preenchida só para o PCM
+    await expect(D.planilhaDoPedido(DONO, id)).rejects.toThrow(/Só o PCM/);
+    expect((await D.planilhaDoPedido(PC, id)).arquivo).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx");
     expect(e.mailto.startsWith("mailto:")).toBe(true);
 
     await expect(D.agir(DONO, id, "enviar", "", "x")).rejects.toThrow(/PCM/);
@@ -333,7 +339,7 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(e.texto).toContain("Solicito, por gentileza, a inclusão do material SAP 123456 no almoxarifado como material improdutivo");
     expect(e.texto).toContain("1. MATERIAL\r\n   • Código SAP: 123456");
     expect(e.texto).toContain("3. OBSERVAÇÃO DO SOLICITANTE\r\n   • Observação: Urgente");
-    expect(e.texto).toContain("A foto do material segue em anexo.");
+    expect(e.texto).toContain(E.fraseAnexos(true));
     expect(e.texto).toContain("Peço, por favor, a confirmação");
     expect(e.texto).toContain("PCM Fictício");
     expect(e.html).toContain('<a href="https://exemplo.invalid/cadastro_material?q=123456">');
@@ -350,11 +356,11 @@ describe("cadastro de material: e-mail (puro)", () => {
 
   it(".eml (rascunho com anexo) e mailto", () => {
     const e = E.montarEmail(p, D, { remetente: "P" });
-    const m = E.eml(D, e, { foto, bytes: new Uint8Array([1, 2, 3]) }, "fronteira");
+    const m = E.eml(D, e, [{ nome: "foto.jpg", tipo: "image/jpeg", bytes: new Uint8Array([1, 2, 3]) }], "fronteira");
     expect(m.startsWith("X-Unsent: 1\r\nTo: a@exemplo.invalid\r\nCc: b@exemplo.invalid\r\nSubject: =?UTF-8?B?")).toBe(true);
     // nenhuma linha passa de 998 caracteres, nem com 40 destinatários; palavras codificadas até 75
     const muitos = Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`);
-    const grande = E.eml({ ...D, para: muitos, cc: muitos }, e, null);
+    const grande = E.eml({ ...D, para: muitos, cc: muitos }, e, []);
     expect(Math.max(...grande.split("\r\n").map((l) => l.length))).toBeLessThanOrEqual(998);
     expect(Math.max(...(grande.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? []).map((w) => w.length))).toBeLessThanOrEqual(75);
     expect(m).toContain('boundary="fronteira"');
@@ -363,11 +369,11 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(m.trimEnd().endsWith("--fronteira--")).toBe(true);
     const assunto = m.slice(m.indexOf("Subject: "), m.indexOf("\r\nMIME-Version"));
     expect([...assunto.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)].map((x) => Buffer.from(x[1], "base64").toString()).join("")).toBe(e.assunto);
-    expect(E.eml({ ...D, cc: [] }, e, null)).not.toContain("Cc:");
+    expect(E.eml({ ...D, cc: [] }, e, [])).not.toContain("Cc:");
     const link = E.mailto(D, e);
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
-    expect(decodeURIComponent(link)).toContain("Foto do material (colada abaixo):");
+    expect(decodeURIComponent(link)).toContain(E.fraseAnexos(true));
     // como o cadastro real (2 em Para, 8 em Cc, ficha e link): o texto compacto cabe inteiro, com Cc e assinatura
     const real = { ...D, para: ["almoxarifado.um@exemplo.invalid", "almoxarifado.dois@exemplo.invalid"],
       cc: Array.from({ length: 8 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
@@ -385,7 +391,7 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(w.searchParams.get("to")).toBe(real.para.join(","));
     expect(w.searchParams.get("cc")).toBe(real.cc.join(","));
     expect(w.searchParams.get("subject")).toBe(completo.assunto);
-    expect(w.searchParams.get("body")).toBe(completo.texto.replace(E.FRASE_FOTO, "Foto do material (colada abaixo):"));
+    expect(w.searchParams.get("body")).toBe(completo.texto);
     expect(new URL(E.outlookWeb({ ...D, cc: [] }, completo)).searchParams.has("cc")).toBe(false);
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
     const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
@@ -398,5 +404,45 @@ describe("cadastro de material: e-mail (puro)", () => {
     // texto enorme: o Outlook na Web leva o compacto e fica no limite
     const enorme = E.montarEmail(ped({ observacao: "x".repeat(300) }), { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) }, { remetente: "P", catalogo: "é".repeat(150) });
     expect(E.outlookWeb(D, enorme).length).toBeLessThanOrEqual(E.MAX_OUTLOOK_WEB);
+  });
+});
+
+describe("cadastro de material: planilha de inclusão", () => {
+  it("números do jeito brasileiro e validação dos campos", () => {
+    expect(R.numeroBr("1.368,52")).toBe(1368.52);
+    expect(R.numeroBr("1368.52")).toBe(1368.52);
+    expect(R.numeroBr("R$ 10")).toBe(10);
+    expect(R.numeroBr("")).toBeNull();
+    expect(R.numeroBr("abc")).toBeNaN();
+    expect(R.numeroBr("1.368")).toBe(1368);
+    expect(R.numeroBr("1.368.000")).toBe(1368000);
+    expect(R.numeroBr("1,368.52")).toBeNaN();
+    expect(R.numeroBr("0.5")).toBe(0.5);
+    expect(R.numeroBr("2,5")).toBe(2.5);
+    expect(R.validarPlanilha({ quantidade: "abc" })).toEqual({ erro: "Quantidade: informe um número válido." });
+    expect(R.validarPlanilha({ participacao: "150" })).toEqual({ erro: "% de participação: de 0 a 100." });
+    expect(R.validarPlanilha({ previsao: "talvez" })).toEqual({ erro: "Previsão de consumo: S ou N." });
+    const ok = R.validarPlanilha({ um: "par", quantidade: "10", valorUnitario: "1.368,52", previsao: "s", fornecedor: "Fornecedor\r\nFictício" });
+    expect(ok).toEqual({ dados: { ...R.PLANILHA_VAZIA, um: "par", quantidade: 10, valorUnitario: 1368.52, previsao: "S", fornecedor: "Fornecedor Fictício" } });
+    // cadastro antigo (sem planilha) e lixo: tudo vazio
+    expect(R.planilhaDe(undefined)).toEqual(R.PLANILHA_VAZIA);
+    expect(R.planilhaDe({ quantidade: -1, previsao: "X", um: 5 })).toEqual({ ...R.PLANILHA_VAZIA, um: "5" });
+  });
+
+  it("linha e arquivo .xlsx com as colunas do modelo", () => {
+    const planilha = { ...R.PLANILHA_VAZIA, um: "par", quantidade: 10, ponto: 1, retirada: 2, valorUnitario: 1368.52, fornecedor: "Fornecedor Fictício",
+      classificacao: "Elétrico", origem: "Nacional", status: "Estratégico", previsao: "S", participacao: 100 };
+    const p = ped({ planilha, historico: [{ em: "2026-11-01T10:00:00Z", por: "Fulano Fictício", acao: "lancar" }] });
+    const l = P.linhaPlanilha(p, { catalogo: "Cortina fictícia", solicitante: "Fulano Fictício" });
+    expect(l).toHaveLength(P.COLUNAS_PLANILHA.length);
+    expect(l).toEqual([123456, "CORTINA FICTÍCIA", "PAR", "", "", "S", "Elétrico", "Nacional", "Estratégico", 1, 10, 2, 2737.04, 1368.52, 13685.2,
+      "EQ-001 – Equipamento Teste", "Fornecedor Fictício", "100%", "Fulano Fictício", "", "01/11/2026"]);
+    const arq = unzipSync(P.planilhaInclusao(p, { solicitante: "Fulano Fictício" }));
+    const wb = strFromU8(arq["xl/workbook.xml"]), aba = strFromU8(arq["xl/worksheets/sheet1.xml"]);
+    expect(wb).toContain(`name="${P.ABA_PLANILHA}"`);
+    expect(aba).toContain("Retirada imediata após recebimento");
+    expect(aba).toContain("<v>13685.2</v>");
+    expect(aba).toContain("ROLAMENTO DE TESTE"); // sem catálogo, a descrição do pedido
+    expect(P.arquivoPlanilha(p)).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsx");
   });
 });

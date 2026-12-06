@@ -133,6 +133,8 @@ function pedidosDemo(): Record<string, Record<string, unknown>> {
   const [a, b, c] = PEDIDOS_DEMO;
   return {
     [a.id]: { ...base(0), situacao: AG_ENVIO, criadoPor: "demo", criadoEm: em(2),
+      planilha: { um: "UN", quantidade: 4, ponto: 2, retirada: 0, valorUnitario: 85.9, fornecedor: "Fornecedor Fictício Ltda",
+        classificacao: "Mecânico", origem: "Nacional", status: "Estratégico", previsao: "S", vidaUtil: "12 meses", participacao: 100 },
       historico: [{ em: em(2), por: "Visitante", acao: "lancar" }] },
     [b.id]: { ...base(1), situacao: AG_ENVIO, criadoPor: "manutentor.ficticio", criadoEm: em(30),
       historico: [{ em: em(30), por: "Manutentor Fictício", acao: "lancar" }] },
