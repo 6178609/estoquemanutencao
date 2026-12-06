@@ -4,11 +4,12 @@ import type { Metadata } from "next";
 import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
-import { lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
-import { type Destinatarios, mailto, montarEmail } from "@/lib/cadastroMaterial/email";
+import { fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
+import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail } from "@/lib/cadastroMaterial/email";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
+import { enderecoSite } from "@/lib/ubm/qr";
 
 import { Controles } from "../planos/_comum/Controles";
 import { um, type Params } from "../planos/_comum/params";
@@ -67,6 +68,8 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const planilha = `/api/cadastro_material?${new URLSearchParams({ planilha: "1", situacao, mes, q })}`;
   const esperando = papel.pcm;
   const remetente = u.nome || u.login;
+  // ficha do IH08 e endereço do site só para quem monta o e-mail (o PCM)
+  const [fichas, site] = papel.pcm ? await Promise.all([fichasAtivos(), enderecoSite()]) : [new Map<string, FichaAtivo>(), ""];
 
   return (
     <Pagina>
@@ -108,7 +111,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
         ) : (
           <ul className="grid items-start gap-3 lg:grid-cols-2">
             {lista.map((p) => <CartaoPedido key={p.id} p={p} papel={papel} catalogo={catalogoSap.get(semZeros(p.sap))}
-              destinatarios={destinatarios} remetente={remetente} />)}
+              destinatarios={destinatarios} remetente={remetente} ativo={fichas.get(p.equipamento.tag)} site={site} />)}
           </ul>
         )}
       </Secao>
@@ -126,14 +129,15 @@ function Foto({ p, f, alt, className }: { p: R.Pedido; f: "pedido" | "chegada"; 
   );
 }
 
-function CartaoPedido({ p, papel, catalogo, destinatarios, remetente }: { p: R.Pedido; papel: R.Papel; catalogo?: string; destinatarios: Destinatarios; remetente: string }) {
+function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, site }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
+  destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
   const email = R.podeAbrirEmail(papel, p);
   const permissoes = { editar: R.podeEditar(papel, p), enviar: pode("enviar"), cancelar: pode("cancelar"), reabrir: pode("reabrir"), email };
   const links = email ? {
     eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
     foto: p.foto ? fotoUrl(p, "pedido") : "",
-    mailto: mailto(destinatarios, montarEmail(p, destinatarios, { remetente, catalogo })),
+    mailto: mailto(destinatarios, montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined })),
     semDestinatarios: !destinatarios.para.length,
   } : undefined;
   return (

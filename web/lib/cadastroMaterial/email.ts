@@ -57,33 +57,61 @@ const dataBr = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short" }).format(d);
 };
 
-export interface DadosEmail { assunto: string; linhas: [string, string][]; texto: string; html: string }
+/** Dados do equipamento no IH08 que entram no e-mail (todos opcionais). */
+export interface FichaAtivo { campo?: string; local?: string; localizacao?: string; centroCusto?: string; abc?: string }
+export interface SecaoEmail { titulo: string; linhas: [string, string][] }
+/** `compacto` = o mesmo conteúdo sem marcadores e com frases curtas, para o mailto: (limite de tamanho do link). */
+export interface DadosEmail { assunto: string; secoes: SecaoEmail[]; texto: string; compacto: string; html: string }
 
-/** Assunto e texto padrão do pedido. `remetente` assina; `catalogo` = descrição do SAP no catálogo, se houver. */
-export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string; catalogo?: string }): DadosEmail {
+/** Endereço do pedido no site (a lista filtrada pelo código SAP). */
+export const linkPedido = (site: string, p: Pick<Pedido, "sap">) => `${site.replace(/\/+$/, "")}/cadastro_material?${new URLSearchParams({ q: p.sap })}`;
+
+export const FRASE_FOTO = "A foto do material segue em anexo.";
+
+/**
+ * Assunto e corpo descritivo do pedido (pedido do usuário, 06/12/2026): apresentação, seções numeradas (material,
+ * aplicação com os dados do IH08, observação, dados da solicitação com o link do pedido no site), a foto, o pedido de
+ * confirmação e a assinatura. O material vem primeiro: o mailto: longo é cortado pelo fim.
+ * `remetente` assina; `catalogo` = descrição do SAP no catálogo; `ativo` = ficha do IH08; `link` = o pedido no site.
+ */
+export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string; catalogo?: string; ativo?: FichaAtivo; link?: string }): DadosEmail {
   const solicitante = p.historico.find((e) => e.acao === "lancar")?.por || p.criadoPor;
-  const linhas: [string, string][] = [
-    ["Descrição", p.descricao],
-    ["Código SAP", p.sap],
-    ...(o.catalogo ? [["Descrição no catálogo", o.catalogo] as [string, string]] : []),
-    ["Equipamento", p.equipamento.nome ? `${p.equipamento.tag} – ${p.equipamento.nome}` : p.equipamento.tag],
-    ...(p.observacao ? [["Observação", p.observacao] as [string, string]] : []),
-    ["Solicitado por", `${solicitante}${dataBr(p.criadoEm) ? ` em ${dataBr(p.criadoEm)}` : ""}`],
+  const so = (pares: [string, string | undefined][]) => pares.filter((x): x is [string, string] => !!x[1]?.trim()).map(([k, v]) => [k, v.trim()] as [string, string]);
+  const a = o.ativo ?? {};
+  const equipamento = p.equipamento.nome ? `${p.equipamento.tag} – ${p.equipamento.nome}` : p.equipamento.tag;
+  const secoes: SecaoEmail[] = [
+    { titulo: "Material", linhas: so([["Código SAP", p.sap], ["Descrição informada", p.descricao], ["Descrição no catálogo (SAP)", o.catalogo],
+      ["Tipo", "Material improdutivo (manutenção)"]]) },
+    { titulo: "Aplicação", linhas: so([["Equipamento", equipamento], ["TAG", a.campo && a.campo !== p.equipamento.tag ? a.campo : ""],
+      ["Local de instalação", a.local], ["Localização", a.localizacao], ["Centro de custo", a.centroCusto], ["Criticidade (ABC)", a.abc]]) },
+    ...(p.observacao.trim() ? [{ titulo: "Observação do solicitante", linhas: so([["Observação", p.observacao]]) }] : []),
+    { titulo: "Dados da solicitação", linhas: so([["Solicitado por", solicitante], ["Data do pedido", dataBr(p.criadoEm)], ["Pedido no site", o.link]]) },
   ];
   const assunto = `${d.assunto} - SAP ${p.sap}`;
   const abertura = "Prezados,";
-  const pedido = "Solicito a inclusão do material abaixo no almoxarifado (material improdutivo).";
-  const foto = p.foto ? "A foto do material segue em anexo." : "";
+  const intro = `Solicito, por gentileza, a inclusão do material SAP ${p.sap} no almoxarifado como material improdutivo, `
+    + `para que fique disponível em estoque para a manutenção do equipamento ${p.equipamento.tag}. Seguem abaixo os dados do pedido registrado na Central de Manutenção.`;
+  const foto = p.foto ? FRASE_FOTO : "";
+  const fecho = "Peço, por favor, a confirmação assim que o material for incluído no almoxarifado (código e endereço de armazenagem). Em caso de dúvida, fico à disposição.";
   const assinatura = ["Atenciosamente,", o.remetente, "PCM – Manutenção"].filter(Boolean);
-  const texto = [abertura, "", pedido, "", ...linhas.map(([k, v]) => `${k}: ${v}`), ...(foto ? ["", foto] : []), "", ...assinatura].join("\r\n");
+  const texto = [abertura, "", intro, "",
+    ...secoes.flatMap((s, i) => [`${i + 1}. ${s.titulo.toUpperCase()}`, ...s.linhas.map(([k, v]) => `   • ${k}: ${v}`), ""]),
+    ...(foto ? [foto, ""] : []), fecho, "", ...assinatura].join("\r\n");
+  const compacto = [abertura, "", `Solicito a inclusão do material SAP ${p.sap} no almoxarifado (material improdutivo) para a manutenção do equipamento ${p.equipamento.tag}.`, "",
+    ...secoes.flatMap((s) => [s.titulo.toUpperCase(), ...s.linhas.filter(([k]) => k !== "Tipo").map(([k, v]) => `${k}: ${v}`), ""]),
+    ...(foto ? [foto, ""] : []), "Peço a confirmação após a inclusão (código e endereço de armazenagem).", "", ...assinatura].join("\r\n");
   const h = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const td = "padding:6px 10px;border:1px solid #d0d7d3;vertical-align:top";
+  const valor = (k: string, v: string) => k === "Pedido no site" && /^https?:\/\//.test(v) ? `<a href="${h(v)}">${h(v)}</a>` : h(v);
+  const tabela = (s: SecaoEmail, i: number) => `<p style="margin:16px 0 6px;font-weight:bold;color:#0f5132">${i + 1}. ${h(s.titulo.toUpperCase())}</p>`
+    + `<table style="border-collapse:collapse;min-width:420px">${s.linhas.map(([k, v]) => `<tr><td style="${td};background:#eef4f0;font-weight:bold;width:190px">${h(k)}</td><td style="${td}">${valor(k, v)}</td></tr>`).join("")}</table>`;
   const html = `<!doctype html><html><body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1f2937">`
-    + `<p>${h(abertura)}</p><p>${h(pedido)}</p>`
-    + `<table style="border-collapse:collapse">${linhas.map(([k, v]) => `<tr><td style="${td};background:#eef4f0;font-weight:bold">${h(k)}</td><td style="${td}">${h(v)}</td></tr>`).join("")}</table>`
-    + (foto ? `<p>${h(foto)}</p>` : "")
+    + `<p>${h(abertura)}</p><p>${h(intro)}</p>`
+    + secoes.map(tabela).join("")
+    + (foto ? `<p style="margin-top:16px">${h(foto)}</p>` : "")
+    + `<p style="margin-top:16px">${h(fecho)}</p>`
     + `<p>${assinatura.map(h).join("<br>")}</p></body></html>`;
-  return { assunto, linhas, texto, html };
+  return { assunto, secoes, texto, compacto, html };
 }
 
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64").replace(/.{76}/g, "$&\r\n");
@@ -141,20 +169,24 @@ export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes:
 /** Tamanho máximo do link mailto: (o Windows/Outlook cortam por volta de 2.000 caracteres). */
 export const MAX_MAILTO = 1900;
 
-/** Link mailto: (abre o Outlook direto; a foto vai colada pelo PCM, copiada pelo site). Longo demais: corta o texto e, se preciso, tira o Cc. */
+/**
+ * Link mailto: (abre o Outlook direto; a foto vai colada pelo PCM, copiada pelo site). Tenta o texto completo, depois o
+ * compacto; longo demais, corta o compacto pelo fim (o material vem primeiro) e só por último tira o Cc.
+ */
 export function mailto(d: Destinatarios, e: DadosEmail): string {
-  const texto = e.texto.replace("A foto do material segue em anexo.", "Foto do material (colada abaixo):");
+  const colar = (t: string) => t.replace(FRASE_FOTO, "Foto do material (colada abaixo):");
   const montar = (corpo: string, comCc: boolean) => {
     const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(comCc && d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
       `body=${encodeURIComponent(corpo)}`];
     return `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
   };
   for (const comCc of [true, false]) {
-    if (montar(texto, comCc).length <= MAX_MAILTO) return montar(texto, comCc);
-    // corta o texto (mantendo o começo, que tem os dados principais) até caber
-    let n = texto.length;
-    while (n > 0 && montar(`${texto.slice(0, n)}…`, comCc).length > MAX_MAILTO) n -= 50;
-    if (n > 200) return montar(`${texto.slice(0, n)}…`, comCc);
+    for (const t of [colar(e.texto), colar(e.compacto)]) if (montar(t, comCc).length <= MAX_MAILTO) return montar(t, comCc);
+    // corta por caractere (um emoji partido ao meio faria o encodeURIComponent falhar)
+    const letras = Array.from(colar(e.compacto));
+    let n = letras.length;
+    while (n > 0 && montar(`${letras.slice(0, n).join("")}…`, comCc).length > MAX_MAILTO) n -= 50;
+    if (n > 200) return montar(`${letras.slice(0, n).join("")}…`, comCc);
   }
-  return montar("", false).slice(0, MAX_MAILTO);
+  return montar("", false);
 }

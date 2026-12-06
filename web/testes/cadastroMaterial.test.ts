@@ -319,14 +319,29 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(E.destinatariosDe({})).toEqual({ para: [], cc: [], assunto: E.ASSUNTO_PADRAO });
   });
 
-  it("texto padrão com os dados do pedido", () => {
-    const e = E.montarEmail(p, D, { remetente: "PCM Fictício", catalogo: "ROLAMENTO FICT" });
+  it("texto descritivo com os dados do pedido, do IH08 e o link", () => {
+    const ativo = { campo: "TAG-FICT-01", local: "LOCAL-FICT", localizacao: "Galpão fictício", centroCusto: "CC-000", abc: "A" };
+    const e = E.montarEmail(p, D, { remetente: "PCM Fictício", catalogo: "ROLAMENTO FICT", ativo, link: E.linkPedido("https://exemplo.invalid/", p) });
     expect(e.assunto).toBe(`${E.ASSUNTO_PADRAO} - SAP 123456`);
-    expect(e.linhas).toEqual([["Descrição", "Rolamento de teste"], ["Código SAP", "123456"], ["Descrição no catálogo", "ROLAMENTO FICT"],
-      ["Equipamento", "EQ-001 – Equipamento Teste"], ["Observação", "Urgente"], ["Solicitado por", "Fulano Fictício em 01/11/2026"]]);
-    expect(e.texto).toContain("Solicito a inclusão do material abaixo no almoxarifado");
+    expect(e.secoes.map((s) => s.titulo)).toEqual(["Material", "Aplicação", "Observação do solicitante", "Dados da solicitação"]);
+    expect(e.secoes[0].linhas).toEqual([["Código SAP", "123456"], ["Descrição informada", "Rolamento de teste"],
+      ["Descrição no catálogo (SAP)", "ROLAMENTO FICT"], ["Tipo", "Material improdutivo (manutenção)"]]);
+    expect(e.secoes[1].linhas).toEqual([["Equipamento", "EQ-001 – Equipamento Teste"], ["TAG", "TAG-FICT-01"], ["Local de instalação", "LOCAL-FICT"],
+      ["Localização", "Galpão fictício"], ["Centro de custo", "CC-000"], ["Criticidade (ABC)", "A"]]);
+    expect(e.secoes[3].linhas).toEqual([["Solicitado por", "Fulano Fictício"], ["Data do pedido", "01/11/2026"],
+      ["Pedido no site", "https://exemplo.invalid/cadastro_material?q=123456"]]);
+    expect(e.texto).toContain("Solicito, por gentileza, a inclusão do material SAP 123456 no almoxarifado como material improdutivo");
+    expect(e.texto).toContain("1. MATERIAL\r\n   • Código SAP: 123456");
+    expect(e.texto).toContain("3. OBSERVAÇÃO DO SOLICITANTE\r\n   • Observação: Urgente");
     expect(e.texto).toContain("A foto do material segue em anexo.");
+    expect(e.texto).toContain("Peço, por favor, a confirmação");
     expect(e.texto).toContain("PCM Fictício");
+    expect(e.html).toContain('<a href="https://exemplo.invalid/cadastro_material?q=123456">');
+    // sem ficha, sem observação e sem link: só o que existe (nenhuma linha vazia)
+    const curto = E.montarEmail(ped({ observacao: "" }), D, { remetente: "P" });
+    expect(curto.secoes.map((s) => s.titulo)).toEqual(["Material", "Aplicação", "Dados da solicitação"]);
+    expect(curto.secoes.flatMap((s) => s.linhas).every(([, v]) => v.trim())).toBe(true);
+    expect(curto.texto).not.toContain("Pedido no site");
     // HTML escapado
     const h = E.montarEmail(ped({ descricao: "<script>x</script>" }), D, { remetente: "P" }).html;
     expect(h).not.toContain("<script>");
@@ -353,10 +368,24 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
     expect(decodeURIComponent(link)).toContain("Foto do material (colada abaixo):");
+    // como o cadastro real (2 em Para, 8 em Cc, ficha e link): o texto compacto cabe inteiro, com Cc e assinatura
+    const real = { ...D, para: ["almoxarifado.um@exemplo.invalid", "almoxarifado.dois@exemplo.invalid"],
+      cc: Array.from({ length: 8 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
+    const completo = E.montarEmail(ped({ observacao: "Peça usada na troca preventiva mensal", descricao: "Rolamento rígido de esferas 6205 2RS" }), real,
+      { remetente: "PCM Fictício", catalogo: "ROLAMENTO 6205-2RS", ativo: { campo: "PR-01", local: "LOCAL-FICT-01", localizacao: "Montagem", centroCusto: "CC-000", abc: "A" },
+        link: "https://exemplo.invalid/cadastro_material?q=123456" });
+    const lr = E.mailto(real, completo);
+    expect(lr.length).toBeLessThanOrEqual(E.MAX_MAILTO);
+    expect(lr).toContain("cc=pessoa.ficticia.0");
+    expect(decodeURIComponent(lr)).toContain("PCM Fictício\r\nPCM – Manutenção");
+    expect(decodeURIComponent(lr)).toContain("Centro de custo: CC-000");
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
     const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
     const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
     expect(E.mailto(muitosCc, longo).length).toBeLessThanOrEqual(E.MAX_MAILTO);
     expect(E.mailto(muitosCc, longo).startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
+    // emoji em todo o texto: o corte não parte um caractere (sem URIError)
+    const emoji = E.montarEmail(ped({ observacao: "🔧".repeat(300), descricao: "⚙️".repeat(100) }), D, { remetente: "P" });
+    for (const dd of [D, muitosCc]) expect(() => decodeURIComponent(E.mailto(dd, emoji))).not.toThrow();
   });
 });

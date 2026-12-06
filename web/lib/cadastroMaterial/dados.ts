@@ -9,7 +9,7 @@ import { LIMITE_DOCUMENTO, tipoDocumento } from "../dados/documentos";
 import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
-import { ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, destinatariosDe, eml, mailto, montarEmail, validarDestinatarios } from "./email";
+import { ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, linkPedido, mailto, montarEmail, validarDestinatarios } from "./email";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
   paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, validarEntrada,
@@ -65,6 +65,12 @@ export async function tagsEquipamentos(): Promise<Map<string, string>> {
     if (!m.get(e.equipamento)) m.set(e.equipamento, e.denominacao || "");
   }
   return m;
+}
+
+/** Ficha do IH08 de cada equipamento (para o e-mail do pedido): TAG, local, localização, centro de custo e ABC. */
+export async function fichasAtivos(): Promise<Map<string, FichaAtivo>> {
+  return new Map((await ih08Ativos()).map((e) => [e.equipamento, { campo: e.campo, local: e.local, localizacao: e.localizacao,
+    centroCusto: e.centroCusto, abc: e.codigoAbc }]));
 }
 
 /** Lê o pedido agora (sem cache); a leitura é a "situação vista", conferida de novo dentro da gravação. */
@@ -242,11 +248,12 @@ export async function gravarDestinatarios(p: Papel, e: { para: string; cc: strin
 }
 
 /** O rascunho .eml do pedido (com a foto) e o mailto: de reserva; só o PCM. */
-export async function emailDoPedido(p: Papel, id: string, remetente: string, catalogo?: string): Promise<{ eml: string; mailto: string; arquivo: string }> {
+export async function emailDoPedido(p: Papel, id: string, remetente: string, catalogo?: string, site?: string): Promise<{ eml: string; mailto: string; arquivo: string }> {
   const ped = await pedidoAgora(id);
   if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM abre o e-mail, e não de pedido cancelado.");
   const d = await lerDestinatarios();
-  const e = montarEmail(ped, d, { remetente, catalogo });
+  const ativo = (await fichasAtivos()).get(ped.equipamento.tag);
+  const e = montarEmail(ped, d, { remetente, catalogo, ativo, link: site ? linkPedido(site, ped) : undefined });
   const foto = ped.foto ? await lerFoto(id, "pedido") : null;
   // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
   const anexo = foto && ped.foto ? { foto: { ...ped.foto, tipo: foto.tipo }, bytes: foto.bytes } : null;
