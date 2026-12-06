@@ -4,6 +4,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Cadastro de material por e-mail (06/12/2026):** o PCM precisa preencher na aba os "Destinatários do e-mail" (Para e Cc) e
+  conferir em Usuários quem está marcado como PCM; o .eml abre no Outlook do PC (se o Windows perguntar, escolher o Outlook).
 - **06/12/2026:** saíram as abas Planta 3D e Indicadores SIM (MP); Requisições virou sub-aba de Custos. Conferir em Usuários
   quem tinha só "Requisições" na lista (precisa da aba Custos para continuar vendo).
 

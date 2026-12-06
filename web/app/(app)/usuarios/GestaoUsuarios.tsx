@@ -233,16 +233,13 @@ function EditarUsuario({ pessoas, eu, abas }: { pessoas: Pessoa[]; eu: string; a
             dica="Só se a pessoa esqueceu a senha. Ela terá de trocar no próximo acesso." />
         </div>
         <fieldset disabled={funcao === "terceiro"} className="space-y-2 text-[14px] text-texto-2 disabled:opacity-60">
-          <legend className="mb-1.5 text-[13px] font-semibold text-texto">Aprova pedidos de cadastro de material como:</legend>
+          <legend className="mb-1.5 text-[13px] font-semibold text-texto">Cadastro de material:</legend>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <label className="flex items-center gap-2">
-              <input type="checkbox" name="aprova_almox" defaultChecked={d.aprovaAlmox} className="size-4 accent-marca-600" /> Almoxarifado
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="aprova_pcm" defaultChecked={d.aprovaPcm} className="size-4 accent-marca-600" /> PCM
+              <input type="checkbox" name="aprova_pcm" defaultChecked={d.aprovaPcm} className="size-4 accent-marca-600" /> PCM (envia o e-mail dos pedidos)
             </label>
           </div>
-          {funcao === "terceiro" && <span className="block text-[12px] text-texto-3">Terceiro não aprova pedidos de cadastro de material.</span>}
+          {funcao === "terceiro" && <span className="block text-[12px] text-texto-3">Terceiro não envia pedidos de cadastro de material.</span>}
         </fieldset>
         <EscolhaAbas abas={abas} marcadas={d.abas} padrao={abasPadrao({ login: d.login, funcao: d.funcao, perfil: d.perfil })} escolher={escolher} setEscolher={setEscolher} />
         {estado.erro && <Mensagem>{estado.erro}</Mensagem>}

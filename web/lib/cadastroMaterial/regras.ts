@@ -3,42 +3,49 @@ import { celulaSegura } from "../exportacao/csv";
 /**
  * Pedidos de cadastro de material — só as regras (sem gravar nada); a gravação fica em lib/cadastroMaterial/dados.ts.
  *
- * - Quem tem a aba lança o pedido (descrição, SAP, equipamento, foto) e vê todos os pedidos.
- * - Aprovação em sequência: Almoxarifado aprova (ou recusa, com motivo) → Almoxarifado marca a chegada com a foto do
- *   material recebido → PCM compara as fotos e valida (ou recusa a chegada, com motivo, e volta para o Almoxarifado).
- * - Quem aprova é marcado em Usuários (`aprova_almox`, `aprova_pcm`); o Papel já chega resolvido.
+ * Fluxo (pedido do usuário, 06/12/2026; substituiu Almoxarifado aprova → chegada → PCM valida):
+ * - Quem tem a aba lança o pedido (descrição, SAP, equipamento, foto) e vê todos os pedidos. O site só guarda e rastreia.
+ * - O PCM (marcado em Usuários, `aprova_pcm`) abre o e-mail padrão no Outlook (lib/cadastroMaterial/email.ts, com a foto em
+ *   anexo e os destinatários da aba) e marca o pedido como "E-mail enviado"; pode cancelar (com motivo) e reabrir.
+ * - Pedidos antigos (Aguardando almoxarifado/chegada/PCM, Concluído, Recusado) são lidos nas situações novas.
  * - Cadastro `pedidos_cadastro_material.json`: { <id do pedido>: Pedido sem o id }.
- * Spec: docs/superpowers/arquivo/specs/2026-11-10-cadastro-material-design.md. Testado em testes/cadastroMaterial.test.ts.
+ * Testado em testes/cadastroMaterial.test.ts.
  */
 
 export const ARQ_PEDIDOS = "pedidos_cadastro_material.json";
-export const AG_ALMOX = "Aguardando almoxarifado", AG_CHEGADA = "Aguardando chegada", AG_PCM = "Aguardando PCM",
-  CONCLUIDO = "Concluído", RECUSADO = "Recusado";
-export type Situacao = typeof AG_ALMOX | typeof AG_CHEGADA | typeof AG_PCM | typeof CONCLUIDO | typeof RECUSADO;
-export const SITUACOES: readonly Situacao[] = [AG_ALMOX, AG_CHEGADA, AG_PCM, CONCLUIDO, RECUSADO];
-export type Acao = "aprovar" | "recusar" | "chegou" | "validar" | "recusar_chegada";
-const ACOES_EVENTO = ["aprovar", "recusar", "chegou", "validar", "recusar_chegada", "lancar", "editar"] as const;
+export const AG_ENVIO = "Aguardando envio", ENVIADO = "E-mail enviado", CANCELADO = "Cancelado";
+export type Situacao = typeof AG_ENVIO | typeof ENVIADO | typeof CANCELADO;
+export const SITUACOES: readonly Situacao[] = [AG_ENVIO, ENVIADO, CANCELADO];
+/** Situações do fluxo antigo → as de agora (o cadastro não é regravado só por isso). */
+const SITUACAO_ANTIGA: Record<string, Situacao> = {
+  "Aguardando almoxarifado": AG_ENVIO, "Aguardando chegada": AG_ENVIO, "Aguardando PCM": AG_ENVIO,
+  "Concluído": ENVIADO, "Recusado": CANCELADO,
+};
+export type Acao = "enviar" | "cancelar" | "reabrir";
+/** Ações do histórico (as antigas continuam aparecendo na linha do tempo). */
+export const ACOES_EVENTO = ["lancar", "editar", "enviar", "cancelar", "reabrir",
+  "aprovar", "recusar", "chegou", "validar", "recusar_chegada"] as const;
+export type AcaoEvento = (typeof ACOES_EVENTO)[number];
 
 /** `arquivo` = id do arquivo guardado (cada envio grava um arquivo novo). */
 export interface Foto { nome: string; tipo: string; tamanho: number; arquivo: string }
-export interface Evento { em: string; por: string; acao: Acao | "lancar" | "editar"; motivo?: string }
+export interface Evento { em: string; por: string; acao: AcaoEvento; motivo?: string }
 export interface Pedido {
   id: string; descricao: string; sap: string; equipamento: { tag: string; nome: string };
   observacao: string; foto: Foto | null; fotoChegada: Foto | null; situacao: Situacao;
   criadoPor: string; criadoEm: string; historico: Evento[];
 }
-export interface Papel { login: string; almox: boolean; pcm: boolean }
+/** `pcm` = envia o e-mail, cancela e reabre (marcado em Usuários). */
+export interface Papel { login: string; pcm: boolean }
 export interface EntradaPedido { descricao: string; sap: string; tag: string; observacao: string }
 
 // ----------------------------------------------------------------------------
 // Transições e quem age
 // ----------------------------------------------------------------------------
 const TRANSICOES: Record<string, Situacao> = {
-  [`${AG_ALMOX}|aprovar`]: AG_CHEGADA,
-  [`${AG_ALMOX}|recusar`]: RECUSADO,
-  [`${AG_CHEGADA}|chegou`]: AG_PCM,
-  [`${AG_PCM}|validar`]: CONCLUIDO,
-  [`${AG_PCM}|recusar_chegada`]: AG_CHEGADA,
+  [`${AG_ENVIO}|enviar`]: ENVIADO,
+  [`${AG_ENVIO}|cancelar`]: CANCELADO,
+  [`${CANCELADO}|reabrir`]: AG_ENVIO,
 };
 
 /** Para onde o pedido vai com a ação (null = transição não permitida). */
@@ -46,23 +53,22 @@ export function proximaSituacao(atual: Situacao, acao: Acao): Situacao | null {
   return TRANSICOES[`${atual}|${acao}`] ?? null;
 }
 
-const ACAO_DO_ALMOX: readonly Acao[] = ["aprovar", "recusar", "chegou"];
-const PEDE_MOTIVO: readonly Acao[] = ["recusar", "recusar_chegada"];
-
 /** Por que a pessoa não pode fazer a ação no pedido ("" = pode). */
 export function bloqueioDeAcao(p: Papel, ped: Pick<Pedido, "situacao">, acao: Acao, motivo: string): string {
-  if (ACAO_DO_ALMOX.includes(acao)) {
-    if (!p.almox) return "Só quem aprova como Almoxarifado faz esta etapa.";
-  } else if (!p.pcm) return "Só quem aprova como PCM faz esta etapa.";
+  if (!p.pcm) return "Só o PCM envia, cancela ou reabre pedidos.";
   if (!proximaSituacao(ped.situacao, acao)) return `Pedido ${ped.situacao.toLowerCase()}: esta ação não vale agora.`;
-  if (PEDE_MOTIVO.includes(acao) && String(motivo ?? "").trim().length < 3) return "Informe o motivo da recusa.";
+  if (acao === "cancelar" && String(motivo ?? "").trim().length < 3) return "Informe o motivo do cancelamento.";
   return "";
 }
 
-/** Editar ou excluir: só quem lançou e enquanto aguarda o almoxarifado. */
+/** Editar ou excluir: quem lançou ou o PCM, enquanto aguarda o envio. */
 export function podeEditar(p: Papel, ped: Pick<Pedido, "situacao" | "criadoPor">): boolean {
-  return ped.situacao === AG_ALMOX && !!p.login && ped.criadoPor.toLowerCase() === p.login.toLowerCase();
+  if (ped.situacao !== AG_ENVIO || !p.login) return false;
+  return p.pcm || ped.criadoPor.toLowerCase() === p.login.toLowerCase();
 }
+
+/** Abrir o e-mail do pedido: só o PCM, e não de pedido cancelado. */
+export const podeAbrirEmail = (p: Papel, ped: Pick<Pedido, "situacao">) => p.pcm && ped.situacao !== CANCELADO;
 
 // ----------------------------------------------------------------------------
 // Validação do lançamento
@@ -94,13 +100,15 @@ function fotoDe(v: unknown): Foto | null {
 
 function eventoDe(v: unknown): Evento | null {
   if (!ehObj(v) || !(ACOES_EVENTO as readonly string[]).includes(v.acao as string)) return null;
-  return { em: txt(v.em, 40), por: txt(v.por, 80), acao: v.acao as Evento["acao"], ...(v.motivo ? { motivo: txt(v.motivo, 300) } : {}) };
+  return { em: txt(v.em, 40), por: txt(v.por, 80), acao: v.acao as AcaoEvento, ...(v.motivo ? { motivo: txt(v.motivo, 300) } : {}) };
 }
 
 /** Um pedido do cadastro (null se a forma não vale). */
 export function pedidoDe(id: string, v: unknown): Pedido | null {
   if (!idValido(id) || !ehObj(v)) return null;
-  if (!SITUACOES.includes(v.situacao as Situacao)) return null;
+  const situacao = SITUACOES.includes(v.situacao as Situacao) ? v.situacao as Situacao
+    : Object.hasOwn(SITUACAO_ANTIGA, String(v.situacao)) ? SITUACAO_ANTIGA[String(v.situacao)] : null;
+  if (!situacao) return null;
   const descricao = txt(v.descricao, 200), sap = txt(v.sap, 12);
   const eq = ehObj(v.equipamento) ? v.equipamento : {};
   const tag = txt(eq.tag, 60);
@@ -108,7 +116,7 @@ export function pedidoDe(id: string, v: unknown): Pedido | null {
   return {
     id, descricao, sap, equipamento: { tag, nome: txt(eq.nome, 200) },
     observacao: txt(v.observacao, 500), foto: fotoDe(v.foto), fotoChegada: fotoDe(v.fotoChegada),
-    situacao: v.situacao as Situacao, criadoPor: txt(v.criadoPor, 80), criadoEm: txt(v.criadoEm, 40),
+    situacao, criadoPor: txt(v.criadoPor, 80), criadoEm: txt(v.criadoEm, 40),
     historico: (Array.isArray(v.historico) ? v.historico : []).map(eventoDe).filter((x): x is Evento => x != null),
   };
 }
@@ -128,11 +136,11 @@ export function pedidosDe(cad: Record<string, unknown>): Pedido[] {
 // ----------------------------------------------------------------------------
 // Ordem, resumo e planilha
 // ----------------------------------------------------------------------------
-/** O que espera pelo papel vem primeiro (almox: aprovar, depois chegada; pcm: validar); o resto, mais novo primeiro. */
+/** Para o PCM, o que aguarda envio vem primeiro (o mais antigo antes); o resto, mais novo primeiro. */
 export function ordenarPara(p: Papel, ps: Pedido[]): Pedido[] {
-  const primeiro: Situacao[] = [...(p.almox ? [AG_ALMOX, AG_CHEGADA] as const : []), ...(p.pcm ? [AG_PCM] as const : [])];
-  const peso = (s: Situacao) => { const i = primeiro.indexOf(s); return i < 0 ? primeiro.length : i; };
-  return [...ps].sort((a, b) => peso(a.situacao) - peso(b.situacao) || b.criadoEm.localeCompare(a.criadoEm));
+  const peso = (x: Pedido) => (p.pcm && x.situacao === AG_ENVIO ? 0 : 1);
+  return [...ps].sort((a, b) => peso(a) - peso(b)
+    || (peso(a) === 0 ? a.criadoEm.localeCompare(b.criadoEm) : b.criadoEm.localeCompare(a.criadoEm)));
 }
 
 const semAcento = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -149,17 +157,17 @@ export function filtrarPedidos(ps: Pedido[], f: { situacao?: string; mes?: strin
     && (!q || semAcento(`${p.descricao}\n${p.sap}\n${p.equipamento.tag}\n${p.equipamento.nome}`).includes(q)));
 }
 
-/** Quando o pedido foi validado (último "validar"; sem ele, a data do lançamento). */
-const validadoEm = (p: Pedido) => p.historico.filter((e) => e.acao === "validar").at(-1)?.em ?? p.criadoEm;
+/** Quando o e-mail foi enviado (último "enviar"; nos pedidos antigos, o último "validar"); "" se não foi. */
+export const enviadoEm = (p: Pedido) => p.historico.filter((e) => e.acao === "enviar" || e.acao === "validar").at(-1)?.em ?? "";
 
-/** Indicadores do topo; `mes` = "AAAA-MM" para os concluídos no mês. */
-export function resumo(ps: Pedido[], mes: string): { agAlmox: number; agChegada: number; agPcm: number; concluidosMes: number } {
-  const r = { agAlmox: 0, agChegada: 0, agPcm: 0, concluidosMes: 0 };
+/** Indicadores do topo; `mes` = "AAAA-MM". */
+export function resumo(ps: Pedido[], mes: string): { agEnvio: number; enviadosMes: number; lancadosMes: number; cancelados: number } {
+  const r = { agEnvio: 0, enviadosMes: 0, lancadosMes: 0, cancelados: 0 };
   for (const p of ps) {
-    if (p.situacao === AG_ALMOX) r.agAlmox++;
-    else if (p.situacao === AG_CHEGADA) r.agChegada++;
-    else if (p.situacao === AG_PCM) r.agPcm++;
-    else if (p.situacao === CONCLUIDO && validadoEm(p).startsWith(mes)) r.concluidosMes++;
+    if (p.situacao === AG_ENVIO) r.agEnvio++;
+    else if (p.situacao === CANCELADO) r.cancelados++;
+    else if (p.situacao === ENVIADO && enviadoEm(p).startsWith(mes)) r.enviadosMes++;
+    if (p.criadoEm.startsWith(mes)) r.lancadosMes++;
   }
   return r;
 }
@@ -170,12 +178,12 @@ const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 1
 export function csvPedidos(ps: Pedido[]): string {
   const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
   const cab = ["Lançado em", "Lançado por", "Descrição", "Número SAP", "Equipamento (tag)", "Equipamento", "Observação",
-    "Situação", "Última etapa", "Última etapa por", "Motivo"];
+    "Situação", "E-mail enviado em", "Última etapa", "Última etapa por", "Motivo"];
   const linhas = ps.map((p) => {
     const ult = p.historico.at(-1);
     const ultRecusa = [...p.historico].reverse().find((e) => e.motivo);
     return [dataBr(p.criadoEm), p.criadoPor, p.descricao, p.sap, p.equipamento.tag, p.equipamento.nome, p.observacao,
-      p.situacao, ult ? dataBr(ult.em) : "", ult?.por ?? "", ultRecusa?.motivo ?? ""];
+      p.situacao, dataBr(enviadoEm(p)), ult ? dataBr(ult.em) : "", ult?.por ?? "", ultRecusa?.motivo ?? ""];
   });
   return "﻿" + [cab, ...linhas].map((l) => l.map((v) => esc(celulaSegura(v))).join(";")).join("\r\n");
 }

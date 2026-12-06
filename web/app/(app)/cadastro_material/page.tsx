@@ -4,23 +4,24 @@ import type { Metadata } from "next";
 import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
-import { lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
+import { lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
+import { type Destinatarios, mailto, montarEmail } from "@/lib/cadastroMaterial/email";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
 
 import { Controles } from "../planos/_comum/Controles";
 import { um, type Params } from "../planos/_comum/params";
-import { AcoesPedido, LISTA_EQUIPAMENTOS, NovoPedido } from "./Formularios";
+import { AcoesPedido, EditorDestinatarios, LISTA_EQUIPAMENTOS, NovoPedido } from "./Formularios";
 
 export const metadata: Metadata = { title: "Cadastro de material" };
 export const dynamic = "force-dynamic";
 
-const SELO: Record<R.Situacao, "azul" | "verde" | "vermelho"> = {
-  [R.AG_ALMOX]: "azul", [R.AG_CHEGADA]: "azul", [R.AG_PCM]: "azul", [R.CONCLUIDO]: "verde", [R.RECUSADO]: "vermelho",
-};
+const SELO: Record<R.Situacao, "azul" | "verde" | "vermelho"> = { [R.AG_ENVIO]: "azul", [R.ENVIADO]: "verde", [R.CANCELADO]: "vermelho" };
 const ETAPA: Record<R.Evento["acao"], string> = {
-  lancar: "Lançado", editar: "Editado", aprovar: "Aprovado pelo almoxarifado", recusar: "Recusado pelo almoxarifado",
+  lancar: "Lançado", editar: "Editado", enviar: "E-mail enviado pelo PCM", cancelar: "Cancelado pelo PCM", reabrir: "Reaberto pelo PCM",
+  // etapas do fluxo antigo (antes de 06/12/2026)
+  aprovar: "Aprovado pelo almoxarifado", recusar: "Recusado pelo almoxarifado",
   chegou: "Chegada registrada", validar: "Validado pelo PCM", recusar_chegada: "Chegada recusada pelo PCM",
 };
 const FUSO = "America/Sao_Paulo";
@@ -54,7 +55,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const params = await props.searchParams;
   const papel = papelDe(u, true); // exigir já conferiu a aba
   const mesAtual = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date()).slice(0, 7);
-  const [todos, equipamentos] = await Promise.all([lerPedidos(), tagsEquipamentos()]);
+  const [todos, equipamentos, destinatarios] = await Promise.all([lerPedidos(), tagsEquipamentos(), lerDestinatarios()]);
   const catalogoSap = await descricoesCatalogo(new Set(todos.map((p) => semZeros(p.sap))));
 
   const situacao = (R.SITUACOES as readonly string[]).includes(um(params, "situacao")) ? um(params, "situacao") : "";
@@ -64,19 +65,22 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const lista = R.ordenarPara(papel, R.filtrarPedidos(todos, { situacao, mes, q }));
   const k = R.resumo(todos, mesAtual);
   const planilha = `/api/cadastro_material?${new URLSearchParams({ planilha: "1", situacao, mes, q })}`;
-  const esperando = papel.almox || papel.pcm;
+  const esperando = papel.pcm;
+  const remetente = u.nome || u.login;
 
   return (
     <Pagina>
-      <Cabecalho titulo="Cadastro de material," destaque="do pedido à validação na chegada." sobre="Custos e suprimentos"
-        subtitulo="Quem tem a aba lança o pedido com a foto; o Almoxarifado aprova e marca a chegada com a foto do material recebido; o PCM compara as fotos e valida." />
+      <Cabecalho titulo="Cadastro de material," destaque="do pedido ao e-mail de inclusão no almoxarifado." sobre="Custos e suprimentos"
+        subtitulo="Quem tem a aba lança o pedido com a foto; o PCM abre o e-mail padrão no Outlook (dados do pedido e foto em anexo), envia e marca como enviado. O site guarda e rastreia as solicitações." />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi rotulo="Aguardando almoxarifado" valor={inteiro(k.agAlmox)} detalhe="pedidos para aprovar" tom="azul" />
-        <Kpi rotulo="Aguardando chegada" valor={inteiro(k.agChegada)} detalhe="aprovados, material a caminho" tom="azul" />
-        <Kpi rotulo="Aguardando PCM" valor={inteiro(k.agPcm)} detalhe="chegada para comparar e validar" tom="azul" />
-        <Kpi rotulo="Concluídos no mês" valor={inteiro(k.concluidosMes)} detalhe={`validados em ${rotuloMes(mesAtual).toLowerCase()}`} />
+        <Kpi rotulo="Aguardando envio" valor={inteiro(k.agEnvio)} detalhe="pedidos para o PCM enviar" tom="azul" />
+        <Kpi rotulo="E-mails enviados no mês" valor={inteiro(k.enviadosMes)} detalhe={`em ${rotuloMes(mesAtual).toLowerCase()}`} />
+        <Kpi rotulo="Lançados no mês" valor={inteiro(k.lancadosMes)} detalhe="pedidos novos" />
+        <Kpi rotulo="Cancelados" valor={inteiro(k.cancelados)} detalhe="no total" />
       </div>
+
+      {papel.pcm && <EditorDestinatarios para={destinatarios.para.join("; ")} cc={destinatarios.cc.join("; ")} assunto={destinatarios.assunto} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <Controles className="min-w-0 flex-1" controles={[
@@ -103,7 +107,8 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
           </p>
         ) : (
           <ul className="grid items-start gap-3 lg:grid-cols-2">
-            {lista.map((p) => <CartaoPedido key={p.id} p={p} papel={papel} catalogo={catalogoSap.get(semZeros(p.sap))} />)}
+            {lista.map((p) => <CartaoPedido key={p.id} p={p} papel={papel} catalogo={catalogoSap.get(semZeros(p.sap))}
+              destinatarios={destinatarios} remetente={remetente} />)}
           </ul>
         )}
       </Secao>
@@ -121,11 +126,15 @@ function Foto({ p, f, alt, className }: { p: R.Pedido; f: "pedido" | "chegada"; 
   );
 }
 
-function CartaoPedido({ p, papel, catalogo }: { p: R.Pedido; papel: R.Papel; catalogo?: string }) {
+function CartaoPedido({ p, papel, catalogo, destinatarios, remetente }: { p: R.Pedido; papel: R.Papel; catalogo?: string; destinatarios: Destinatarios; remetente: string }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
-  const permissoes = { editar: R.podeEditar(papel, p), aprovar: pode("aprovar"), recusar: pode("recusar"), chegou: pode("chegou"),
-    validar: pode("validar"), recusarChegada: pode("recusar_chegada") };
-  const comparar = p.situacao === R.AG_PCM && p.foto && p.fotoChegada;
+  const email = R.podeAbrirEmail(papel, p);
+  const permissoes = { editar: R.podeEditar(papel, p), enviar: pode("enviar"), cancelar: pode("cancelar"), reabrir: pode("reabrir"), email };
+  const links = email ? {
+    eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
+    mailto: mailto(destinatarios, montarEmail(p, destinatarios, { remetente, catalogo })),
+    semDestinatarios: !destinatarios.para.length,
+  } : undefined;
   return (
     <li className="min-w-0 rounded-cartao border border-borda bg-superficie p-4">
       <div className="flex gap-3">
@@ -145,19 +154,9 @@ function CartaoPedido({ p, papel, catalogo }: { p: R.Pedido; papel: R.Papel; cat
         </div>
       </div>
 
-      {comparar && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {(["pedido", "chegada"] as const).map((f) => (
-            <figure key={f} className="min-w-0">
-              <Foto p={p} f={f} alt={`${p.descricao} (${f})`} className="aspect-[4/3] w-full object-cover" />
-              <figcaption className="mt-1 text-[12px] text-texto-3">{f === "pedido" ? "Foto do pedido" : "Foto da chegada"}</figcaption>
-            </figure>
-          ))}
-        </div>
-      )}
-      {!comparar && p.fotoChegada && (
+      {p.fotoChegada && (
         <a href={fotoUrl(p, "chegada")} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex text-[12.5px] font-medium text-acao underline-offset-2 hover:underline">
-          Ver a foto da chegada<span className="sr-only"> (abre em nova aba)</span>
+          Ver a foto da chegada (fluxo antigo)<span className="sr-only"> (abre em nova aba)</span>
         </a>
       )}
 
@@ -173,7 +172,7 @@ function CartaoPedido({ p, papel, catalogo }: { p: R.Pedido; papel: R.Papel; cat
       )}
 
       <div className="mt-3 empty:hidden">
-        <AcoesPedido pedido={{ id: p.id, descricao: p.descricao, sap: p.sap, tag: p.equipamento.tag, observacao: p.observacao }} pode={permissoes} />
+        <AcoesPedido pedido={{ id: p.id, descricao: p.descricao, sap: p.sap, tag: p.equipamento.tag, observacao: p.observacao }} pode={permissoes} email={links} />
       </div>
     </li>
   );
