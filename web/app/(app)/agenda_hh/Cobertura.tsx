@@ -29,7 +29,7 @@ const MOTIVOS_AVISO: MotivoDia[] = ["férias", "folga", "ausência"];
 
 interface Linha { p: Programacao; tecnico: Tecnico | null; nome: string; aviso: MotivoDia | null }
 interface Dia { data: string; linhas: Linha[]; minutos: number; avisos: { nome: string; motivo: MotivoDia }[] }
-interface TotalPessoa { chave: string; nome: string; np: string; ordens: number; minutos: number }
+interface TotalPessoa { chave: string; nome: string; np: string; foto: string; ordens: number; minutos: number }
 
 export function Cobertura({ tecnicos, programacoes, hoje }: { tecnicos: Tecnico[]; programacoes: Programacao[]; hoje: string }) {
   const semana = useMemo(() => periodoDaVisao("semana", hoje), [hoje]);
@@ -66,7 +66,7 @@ export function Cobertura({ tecnicos, programacoes, hoje }: { tecnicos: Tecnico[
       dia.minutos += Number(p.minutos) || 0;
       if (aviso && !dia.avisos.some((a) => a.nome === nome)) dia.avisos.push({ nome, motivo: aviso });
       const k = chavePessoa(p, tecnicos);
-      const t = totais.get(k) ?? totais.set(k, { chave: k, nome, np: tecnico?.np || p.np || "", ordens: 0, minutos: 0 }).get(k)!;
+      const t = totais.get(k) ?? totais.set(k, { chave: k, nome, np: tecnico?.np || p.np || "", foto: tecnico?.foto || "", ordens: 0, minutos: 0 }).get(k)!;
       t.ordens++;
       t.minutos += Number(p.minutos) || 0;
     }
@@ -212,7 +212,7 @@ export function Cobertura({ tecnicos, programacoes, hoje }: { tecnicos: Tecnico[
               <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3">
                 {totais.map((t) => (
                   <li key={t.chave} className="flex min-w-0 items-center gap-3 rounded-xl border border-borda px-3 py-2">
-                    <Avatar nome={t.nome} tamanho={32} />
+                    <Avatar nome={t.nome} foto={t.foto} tamanho={32} />
                     <span className="min-w-0 flex-1">
                       <strong className="block truncate text-[13.5px] text-texto">{t.nome}</strong>
                       {t.np && <small className="block text-[12px] text-texto-3">NP {t.np}</small>}
@@ -291,7 +291,7 @@ export function Cobertura({ tecnicos, programacoes, hoje }: { tecnicos: Tecnico[
                           <td className="sm:px-3 sm:py-2.5 sm:align-top">
                             <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-texto-3 sm:hidden">Executor</span>
                             <div className="flex min-w-0 items-center gap-2.5">
-                              <Avatar nome={nome} tamanho={32} />
+                              <Avatar nome={nome} foto={tecnico?.foto} tamanho={32} />
                               <span className="min-w-0">
                                 <strong className="block break-words text-texto">{nome}</strong>
                                 <small className="block text-[12px] text-texto-3">
@@ -386,16 +386,32 @@ function desenharLogo(ctx: Ctx, img: HTMLImageElement | null, x: number, y: numb
   ctx.drawImage(img, x + (w - img.width * e) / 2, y + (h - img.height * e) / 2, img.width * e, img.height * e);
 }
 
-function desenharAvatar(ctx: Ctx, nome: string, x: number, y: number, r: number) {
+function desenharAvatar(ctx: Ctx, foto: HTMLImageElement | null | undefined, nome: string, x: number, y: number, r: number) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(x + r, y + r, r, 0, Math.PI * 2);
-  ctx.fillStyle = COR.avatar;
-  ctx.fill();
-  ctx.fillStyle = COR.avatarTexto;
-  ctx.font = `700 ${Math.round(r * 0.75)}px ${FONTE}`;
-  ctx.textAlign = "center";
-  ctx.fillText(iniciais(nome), x + r, y + r - Math.round(r * 0.42));
+  if (foto) {
+    ctx.clip();
+    // mesmo enquadramento da tela (centro na horizontal, terço de cima na vertical)
+    const e = Math.max((2 * r) / foto.width, (2 * r) / foto.height);
+    const w = foto.width * e, h = foto.height * e;
+    ctx.drawImage(foto, x + r - w / 2, y - (h - 2 * r) * 0.28, w, h);
+  } else {
+    ctx.fillStyle = COR.avatar;
+    ctx.fill();
+    ctx.fillStyle = COR.avatarTexto;
+    ctx.font = `700 ${Math.round(r * 0.75)}px ${FONTE}`;
+    ctx.textAlign = "center";
+    ctx.fillText(iniciais(nome), x + r, y + r - Math.round(r * 0.42));
+  }
+  ctx.restore();
+  // aro verde da marca, igual ao da tela
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x + r, y + r, r + 1.5, 0, Math.PI * 2);
+  ctx.strokeStyle = COR.avatar;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -463,6 +479,8 @@ async function desenharFolha({ dias, totais, linhaSelecao, ordens, minutos }: { 
     COR.titulo, `700 18px ${FONTE}`);
 
   // total por pessoa
+  const fotosSrc = [...new Set([...totais.map((t) => t.foto), ...dias.flatMap((d) => d.linhas.map((l) => l.tecnico?.foto || ""))].filter(Boolean))];
+  const fotos = new Map(await Promise.all(fotosSrc.map(async (s) => [s, await carregarImagem(s)] as const)));
   if (totais.length) {
     escrever(ctx, ["TOTAL POR PESSOA"], M, topoTotais, 20, COR.fraco, `700 14px ${FONTE}`);
     totais.forEach((t, i) => {
@@ -470,7 +488,7 @@ async function desenharFolha({ dias, totais, linhaSelecao, ordens, minutos }: { 
       ctx.strokeStyle = COR.borda;
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, y + 0.5, larguraTotal - 1, 54);
-      desenharAvatar(ctx, t.nome, x + 10, y + 9, 18);
+      desenharAvatar(ctx, fotos.get(t.foto), t.nome, x + 10, y + 9, 18);
       ctx.font = `700 17px ${FONTE}`;
       const nome = quebrarTexto(ctx, t.nome, larguraTotal - 190)[0];
       escrever(ctx, [nome], x + 56, y + 9, 20, COR.titulo, `700 17px ${FONTE}`);
@@ -523,7 +541,7 @@ async function desenharFolha({ dias, totais, linhaSelecao, ordens, minutos }: { 
       escrever(ctx, r.descricao, col.descricao, ty, 23, COR.texto, `18px ${FONTE}`);
       escrever(ctx, [formatarMinutos(r.l.p.minutos)], col.tempo, ty, 23, COR.titulo, `700 18px ${FONTE}`);
       if (r.l.p.turno) escrever(ctx, [r.l.p.turno], col.tempo, ty + 25, 20, COR.fraco, `15px ${FONTE}`);
-      desenharAvatar(ctx, r.l.nome, col.executor, y + 13, 18);
+      desenharAvatar(ctx, fotos.get(r.l.tecnico?.foto || ""), r.l.nome, col.executor, y + 13, 18);
       escrever(ctx, r.nome, col.executor + 47, ty, 23, COR.titulo, `700 18px ${FONTE}`);
       escrever(ctx, r.meta, col.executor + 47, ty + r.nome.length * 23 + 2, 20, r.l.aviso ? COR.aviso : COR.fraco, `15px ${FONTE}`);
       y += r.altura;
