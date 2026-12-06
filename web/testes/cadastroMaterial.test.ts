@@ -189,15 +189,17 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     expect(p).toMatchObject({ situacao: R.AG_ENVIO, criadoPor: "dono1", sap: "9999901",
       equipamento: { tag: "EQ-TESTE", nome: "Equipamento Teste" }, foto: { tipo: "image/jpeg" } });
 
-    await expect(D.emailDoPedido(DONO, id, "x")).rejects.toThrow(/Só o PCM/);
-    const e = await D.emailDoPedido(PC, id, "PCM Teste", "ROLAMENTO 6205 FICTÍCIO");
+    await expect(D.emailDosPedidos(DONO, [id])).rejects.toThrow(/Só o PCM/);
+    const e = await D.emailDosPedidos(PC, [id], () => "ROLAMENTO 6205 FICTÍCIO");
     expect(e.arquivo).toBe("pedido_material_SAP_9999901.eml");
     expect(e.eml).toContain("X-Unsent: 1");
     expect(e.eml).toContain('Content-Disposition: attachment; filename="Foto_material_SAP_9999901.jpg"');
     expect(e.eml).toContain('Content-Disposition: attachment; filename="Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"');
     // a planilha preenchida só para o PCM
-    await expect(D.planilhaDoPedido(DONO, id)).rejects.toThrow(/Só o PCM/);
-    expect((await D.planilhaDoPedido(PC, id)).arquivo).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx");
+    await expect(D.planilhaDosPedidos(DONO, [id])).rejects.toThrow(/Só o PCM/);
+    expect((await D.planilhaDosPedidos(PC, [id])).arquivo).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx");
+    await expect(D.planilhaDosPedidos(PC, [])).rejects.toThrow(/Escolha de 1/);
+    await expect(D.planilhaDosPedidos(PC, ["../x"])).rejects.toThrow(/inválido/);
     expect(e.mailto.startsWith("mailto:")).toBe(true);
 
     await expect(D.agir(DONO, id, "enviar", "", "x")).rejects.toThrow(/PCM/);
@@ -212,9 +214,20 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     await expect(D.agir(PC, id2, "cancelar", "", "x")).rejects.toThrow(/motivo/);
     await D.agir(PC, id2, "cancelar", "Pedido duplicado", "PCM Teste");
     expect((await pedido(id2))!.situacao).toBe(R.CANCELADO);
-    await expect(D.emailDoPedido(PC, id2, "x")).rejects.toThrow(/cancelado/);
+    await expect(D.emailDosPedidos(PC, [id2])).rejects.toThrow(/cancelado/);
     await D.agir(PC, id2, "reabrir", "", "PCM Teste");
     expect((await pedido(id2))!.historico.map((x) => x.acao)).toEqual(["lancar", "cancelar", "reabrir"]);
+    // vários pedidos num e-mail só: as fotos de todos e uma planilha com uma linha por pedido
+    const id3 = await D.lancarPedido(DONO, ent({ sap: "9999908" }), { nome: "g.jpg", bytes: JPG(8) }, "Dono Teste");
+    const lote = await D.emailDosPedidos(PC, [id2, id3, id3]);
+    expect(lote.arquivo).toBe("pedidos_material_2_itens.eml");
+    expect(lote.eml).toContain('filename="Foto_material_SAP_9999907.jpg"');
+    expect(lote.eml).toContain('filename="Foto_material_SAP_9999908.jpg"');
+    expect(lote.eml).toMatch(/filename="Solicitacao_Inclusao_Almoxarifado_2_itens_\d{4}-\d{2}-\d{2}\.xlsx"/);
+    const pl = unzipSync((await D.planilhaDosPedidos(PC, [id2, id3])).bytes);
+    const aba = strFromU8(pl["xl/worksheets/sheet1.xml"]);
+    expect(aba).toContain("9999907");
+    expect(aba).toContain("9999908");
   });
 
   it("corrida", async () => {
@@ -325,37 +338,43 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(E.destinatariosDe({})).toEqual({ para: [], cc: [], assunto: E.ASSUNTO_PADRAO });
   });
 
-  it("texto descritivo com os dados do pedido, do IH08 e o link", () => {
+  it("texto gerencial: resumo e um bloco por material, sem assinatura nem dados da solicitação", () => {
     const ativo = { campo: "TAG-FICT-01", local: "LOCAL-FICT", localizacao: "Galpão fictício", centroCusto: "CC-000", abc: "A" };
-    const e = E.montarEmail(p, D, { remetente: "PCM Fictício", catalogo: "ROLAMENTO FICT", ativo, link: E.linkPedido("https://exemplo.invalid/", p) });
-    expect(e.assunto).toBe(`${E.ASSUNTO_PADRAO} - SAP 123456`);
-    expect(e.secoes.map((s) => s.titulo)).toEqual(["Material", "Aplicação", "Observação do solicitante", "Dados da solicitação"]);
-    expect(e.secoes[0].linhas).toEqual([["Código SAP", "123456"], ["Descrição informada", "Rolamento de teste"],
-      ["Descrição no catálogo (SAP)", "ROLAMENTO FICT"], ["Tipo", "Material improdutivo (manutenção)"]]);
-    expect(e.secoes[1].linhas).toEqual([["Equipamento", "EQ-001 – Equipamento Teste"], ["TAG", "TAG-FICT-01"], ["Local de instalação", "LOCAL-FICT"],
-      ["Localização", "Galpão fictício"], ["Centro de custo", "CC-000"], ["Criticidade (ABC)", "A"]]);
-    expect(e.secoes[3].linhas).toEqual([["Solicitado por", "Fulano Fictício"], ["Data do pedido", "01/11/2026"],
-      ["Pedido no site", "https://exemplo.invalid/cadastro_material?q=123456"]]);
-    expect(e.texto).toContain("Solicito, por gentileza, a inclusão do material SAP 123456 no almoxarifado como material improdutivo");
-    expect(e.texto).toContain("1. MATERIAL\r\n   • Código SAP: 123456");
-    expect(e.texto).toContain("3. OBSERVAÇÃO DO SOLICITANTE\r\n   • Observação: Urgente");
-    expect(e.texto).toContain(E.fraseAnexos(true));
-    expect(e.texto).toContain("Peço, por favor, a confirmação");
-    expect(e.texto).toContain("PCM Fictício");
-    expect(e.html).toContain('<a href="https://exemplo.invalid/cadastro_material?q=123456">');
-    // sem ficha, sem observação e sem link: só o que existe (nenhuma linha vazia)
-    const curto = E.montarEmail(ped({ observacao: "" }), D, { remetente: "P" });
-    expect(curto.secoes.map((s) => s.titulo)).toEqual(["Material", "Aplicação", "Dados da solicitação"]);
-    expect(curto.secoes.flatMap((s) => s.linhas).every(([, v]) => v.trim())).toBe(true);
-    expect(curto.texto).not.toContain("Pedido no site");
+    const planilha = { ...R.PLANILHA_VAZIA, um: "pc", quantidade: 10, valorUnitario: 12.5, ponto: 2, classificacao: "Mecânico", status: "Estratégico", rc: "4500" };
+    const sp = <T extends { texto: string; html: string }>(m: T): T => ({ ...m, texto: m.texto.replace(/\u00a0/g, " "), html: m.html.replace(/\u00a0/g, " ") });
+    const um = sp(E.montarEmail([E.itemEmail(ped({ planilha, observacao: "Urgente" }), { catalogo: "ROLAMENTO FICT", ativo })], D));
+    expect(um.assunto).toBe(`${E.ASSUNTO_PADRAO} - SAP 123456`);
+    expect(um.texto).toContain("Solicitamos a inclusão do material abaixo no almoxarifado");
+    expect(um.texto).toContain("RESUMO\r\n• Itens: 1\r\n• Equipamentos: EQ-001\r\n• Valor estimado: R$ 125,00");
+    expect(um.texto).toContain("MATERIAL\r\nSAP 123456 – ROLAMENTO FICT\r\n   • Aplicação: EQ-001 – Equipamento Teste · Local LOCAL-FICT · CC CC-000 · ABC A");
+    expect(um.texto).toContain("   • Compra (RC): 10 PC · R$ 12,50 un. · total R$ 125,00 · RC nº 4500");
+    expect(um.texto).toContain("   • Observação: Urgente");
+    expect(um.texto).toContain("Pedimos a confirmação da inclusão (código e endereço de armazenagem)");
+    for (const fora of ["Atenciosamente", "PCM – Manutenção", "Solicitado por", "Data do pedido", "Pedido no site", "DADOS DA SOLICITAÇÃO"]) {
+      expect(um.texto).not.toContain(fora);
+      expect(um.html).not.toContain(fora);
+    }
+    // vários: assunto com a quantidade e os códigos, itens numerados, valor só dos que têm
+    const varios = sp(E.montarEmail([E.itemEmail(ped({ planilha })), E.itemEmail(ped({ sap: "654321", observacao: "", equipamento: { tag: "EQ-002", nome: "" } }))], D));
+    expect(varios.assunto).toBe(`${E.ASSUNTO_PADRAO} - 2 ITENS - SAP 123456, 654321`);
+    expect(varios.texto).toContain("dos 2 materiais abaixo");
+    expect(varios.texto).toContain("• Valor estimado: R$ 125,00 (1 de 2 itens com valor)");
+    expect(varios.texto).toContain("1) SAP 123456 – ROLAMENTO DE TESTE");
+    expect(varios.texto).toContain("2) SAP 654321 – ROLAMENTO DE TESTE\r\n   • Aplicação: EQ-002");
+    expect(varios.texto).toContain("2 linhas, uma por item");
+    expect(E.nomesUnicos(["F_1.jpg", "F_1.jpg", "P.xlsx", "F_1.jpg", "sem"])).toEqual(["F_1.jpg", "F_1_2.jpg", "P.xlsx", "F_1_3.jpg", "sem"]);
     // HTML escapado
-    const h = E.montarEmail(ped({ descricao: "<script>x</script>" }), D, { remetente: "P" }).html;
+    const h = E.montarEmail([E.itemEmail(ped({ descricao: "<script>x</script>" }))], D).html;
     expect(h).not.toContain("<script>");
-    expect(h).toContain("&lt;script&gt;");
+    expect(h).toContain("&lt;SCRIPT&gt;");
+    // 50 itens: o link do Outlook na Web fica no limite
+    const muitos = E.montarEmail(Array.from({ length: 50 }, (_, k) => E.itemEmail(ped({ sap: String(100000 + k), observacao: "x".repeat(200) }))), D);
+    expect(E.outlookWeb(D, muitos).length).toBeLessThanOrEqual(E.MAX_OUTLOOK_WEB);
+    expect(muitos.assunto).toContain("50 ITENS - SAP 100000, 100001, 100002, 100003, 100004, 100005 e mais 44");
   });
 
   it(".eml (rascunho com anexo) e mailto", () => {
-    const e = E.montarEmail(p, D, { remetente: "P" });
+    const e = E.montarEmail([E.itemEmail(p)], D);
     const m = E.eml(D, e, [{ nome: "foto.jpg", tipo: "image/jpeg", bytes: new Uint8Array([1, 2, 3]) }], "fronteira");
     expect(m.startsWith("X-Unsent: 1\r\nTo: a@exemplo.invalid\r\nCc: b@exemplo.invalid\r\nSubject: =?UTF-8?B?")).toBe(true);
     // nenhuma linha passa de 998 caracteres, nem com 40 destinatários; palavras codificadas até 75
@@ -373,18 +392,16 @@ describe("cadastro de material: e-mail (puro)", () => {
     const link = E.mailto(D, e);
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
-    expect(decodeURIComponent(link)).toContain(E.fraseAnexos(true));
+    expect(decodeURIComponent(link)).toContain("Anexos: planilha");
     // como o cadastro real (2 em Para, 8 em Cc, ficha e link): o texto compacto cabe inteiro, com Cc e assinatura
     const real = { ...D, para: ["almoxarifado.um@exemplo.invalid", "almoxarifado.dois@exemplo.invalid"],
       cc: Array.from({ length: 8 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
-    const completo = E.montarEmail(ped({ observacao: "Peça usada na troca preventiva mensal", descricao: "Rolamento rígido de esferas 6205 2RS" }), real,
-      { remetente: "PCM Fictício", catalogo: "ROLAMENTO 6205-2RS", ativo: { campo: "PR-01", local: "LOCAL-FICT-01", localizacao: "Montagem", centroCusto: "CC-000", abc: "A" },
-        link: "https://exemplo.invalid/cadastro_material?q=123456" });
+    const completo = E.montarEmail([E.itemEmail(ped({ observacao: "Peça usada na troca preventiva mensal", descricao: "Rolamento rígido de esferas 6205 2RS" }),
+      { catalogo: "ROLAMENTO 6205-2RS", ativo: { campo: "PR-01", local: "LOCAL-FICT-01", localizacao: "Montagem", centroCusto: "CC-000", abc: "A" } })], real);
     const lr = E.mailto(real, completo);
     expect(lr.length).toBeLessThanOrEqual(E.MAX_MAILTO);
     expect(lr).toContain("cc=pessoa.ficticia.0");
-    expect(decodeURIComponent(lr)).toContain("PCM Fictício\r\nPCM – Manutenção");
-    expect(decodeURIComponent(lr)).toContain("Centro de custo: CC-000");
+    expect(decodeURIComponent(lr)).toContain("CC CC-000");
     // Outlook na Web: Para, Cc, assunto e o texto completo
     const w = new URL(E.outlookWeb(real, completo));
     expect(`${w.origin}${w.pathname}`).toBe(E.OUTLOOK_WEB);
@@ -397,15 +414,15 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(mu.searchParams.get("body")).toBe(completo.texto);
     expect(new URL(new URL(E.outlookWeb({ ...D, cc: [] }, completo)).searchParams.get("mailtouri")!).searchParams.has("cc")).toBe(false);
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
-    const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
+    const longo = E.montarEmail([E.itemEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), { catalogo: "é".repeat(150) })], D);
     const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
     expect(E.mailto(muitosCc, longo).length).toBeLessThanOrEqual(E.MAX_MAILTO);
     expect(E.mailto(muitosCc, longo).startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     // emoji em todo o texto: o corte não parte um caractere (sem URIError)
-    const emoji = E.montarEmail(ped({ observacao: "🔧".repeat(300), descricao: "⚙️".repeat(100) }), D, { remetente: "P" });
+    const emoji = E.montarEmail([E.itemEmail(ped({ observacao: "🔧".repeat(300), descricao: "⚙️".repeat(100) }))], D);
     for (const dd of [D, muitosCc]) expect(() => decodeURIComponent(E.mailto(dd, emoji))).not.toThrow();
     // texto enorme: o Outlook na Web leva o compacto e fica no limite
-    const enorme = E.montarEmail(ped({ observacao: "x".repeat(300) }), { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) }, { remetente: "P", catalogo: "é".repeat(150) });
+    const enorme = E.montarEmail([E.itemEmail(ped({ observacao: "x".repeat(300) }), { catalogo: "é".repeat(150) })], { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) });
     expect(E.outlookWeb(D, enorme).length).toBeLessThanOrEqual(E.MAX_OUTLOOK_WEB);
   });
 });
@@ -440,7 +457,7 @@ describe("cadastro de material: planilha de inclusão", () => {
     expect(l).toHaveLength(P.COLUNAS_PLANILHA.length);
     expect(l).toEqual([123456, "CORTINA FICTÍCIA", "PAR", "", "", "S", "Elétrico", "Nacional", "Estratégico", 1, 10, 2, 2737.04, 1368.52, 13685.2,
       "EQ-001 – Equipamento Teste", "Fornecedor Fictício", "100%", "Fulano Fictício", "", "01/11/2026"]);
-    const arq = unzipSync(P.planilhaInclusao(p, { solicitante: "Fulano Fictício" }));
+    const arq = unzipSync(P.planilhaInclusao([{ p, solicitante: "Fulano Fictício" }]));
     const wb = strFromU8(arq["xl/workbook.xml"]), aba = strFromU8(arq["xl/worksheets/sheet1.xml"]);
     expect(wb).toContain(`name="${P.ABA_PLANILHA}"`);
     expect(aba).toContain("Retirada imediata após recebimento");
@@ -478,7 +495,7 @@ describe("cadastro de material: planilha de inclusão", () => {
     });
     const planilha = { ...R.PLANILHA_VAZIA, um: "pc", quantidade: 10, valorUnitario: 12.5, fornecedor: "Fornecedor & Cia <fictício> R$& $' $$", participacao: 50 };
     const p = ped({ planilha, criadoEm: "2026-12-06T02:00:00Z" });
-    const arq = unzipSync(P.preencherModelo(modelo, p, { solicitante: "Fulano Fictício" }));
+    const arq = unzipSync(P.preencherModelo(modelo, [{ p, solicitante: "Fulano Fictício" }]));
     const aba = strFromU8(arq["xl/worksheets/sheet3.xml"]);
     expect(aba).toContain('<row r="7"><c r="B7" s="23" t="s"><v>14</v></c></row>');
     expect(aba).toContain('<row r="8" spans="1:29" ht="15.75"><c r="B8" s="5"><v>123456</v></c>');
@@ -491,9 +508,30 @@ describe("cadastro de material: planilha de inclusão", () => {
     expect(strFromU8(arq["xl/worksheets/sheet2.xml"])).toContain('<c r="A1"><v>1</v></c>');
     expect(strFromU8(arq["xl/workbook.xml"])).toContain('<calcPr calcId="191028" fullCalcOnLoad="1"/>');
     expect(Object.keys(arq)[0]).toBe("[Content_Types].xml");
-    expect(P.arquivoModelo(p)).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsm");
+    expect(P.arquivoLote([p], "xlsm")).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsm");
     expect(P.serialExcel("2026-01-01T12:00:00Z")).toBe(46023);
     // arquivo que não é o modelo: erro (o site cai na planilha simples)
-    expect(() => P.preencherModelo(zipSync({ "xl/workbook.xml": strToU8("<workbook/>") }), p, { solicitante: "x" })).toThrow(/aba/);
+    expect(() => P.preencherModelo(zipSync({ "xl/workbook.xml": strToU8("<workbook/>") }), [{ p, solicitante: "x" }])).toThrow(/aba/);
+    expect(() => P.preencherModelo(modelo, [])).toThrow(/Nenhum/);
+    // vários pedidos: uma linha por pedido (8, 9, 10) com os estilos da 8, fórmula de cada linha e as faixas até a última
+    const ws3 = ws('<row r="6"><c r="B6"><f>SUBTOTAL(2,B8)</f><v>1</v></c><c r="O6"><f>SUBTOTAL(9,O8:O8)</f><v>0</v></c></row><row r="7"><c r="B7" s="23"/></row><row r="8" spans="1:29"><c r="B8" s="5"><v>1</v></c><c r="P8" s="7"><f>O8*L8</f><v>0</v></c></row><row r="9"><c r="B9"><v>99</v></c></row>')
+      .replace("</sheetData>", '</sheetData><conditionalFormatting sqref="F8:J8 B8:B500 $C$8"><cfRule type="cellIs" dxfId="0" priority="1"/></conditionalFormatting><dataValidations><dataValidation sqref="T8"/></dataValidations>')
+      .replace("<sheetData>", '<dimension ref="A1:AC8"/><sheetData>');
+    const modelo3 = zipSync({ ...unzipSync(modelo), "xl/worksheets/sheet3.xml": strToU8(ws3) });
+    const tres = strFromU8(unzipSync(P.preencherModelo(modelo3, [{ p, solicitante: "A" }, { p: ped({ sap: "222222" }), solicitante: "B" }, { p: ped({ sap: "333333" }), solicitante: "C" }]))["xl/worksheets/sheet3.xml"]);
+    expect(tres).toContain('<row r="9" spans="1:29"><c r="B9" s="5"><v>222222</v></c>');
+    expect(tres).toContain('<row r="10" spans="1:29"><c r="B10" s="5"><v>333333</v></c>');
+    expect(tres).toContain('<c r="P10" s="7"><f>O10*L10</f>');
+    expect(tres).not.toContain("<v>99</v>");
+    expect(tres).toContain("<f>SUBTOTAL(2,B8:B10)</f>");
+    expect(tres).toContain("<f>SUBTOTAL(9,O8:O10)</f>");
+    expect(tres).toContain('sqref="F8:J10 B8:B500 $C$8"');
+    expect(/<row r="6">[\s\S]*?<\/row>/.exec(tres)![0]).not.toContain("<v>"); // os totais antigos do exemplo saem da linha 6 (o Excel recalcula)
+    // um pedido só: a linha 6 também perde o total guardado, sem mudar a faixa
+    const um1 = strFromU8(unzipSync(P.preencherModelo(modelo3, [{ p, solicitante: "A" }]))["xl/worksheets/sheet3.xml"]);
+    expect(um1).toContain("<f>SUBTOTAL(2,B8)</f></c>");
+    expect(um1).toContain('sqref="F8:J8 B8:B500 $C$8"');
+    expect(tres).toContain('sqref="T8:T10"');
+    expect(tres).toContain('<dimension ref="A1:AC10"/>');
   });
 });

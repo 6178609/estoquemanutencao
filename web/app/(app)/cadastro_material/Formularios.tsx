@@ -26,7 +26,7 @@ async function enviar(form: FormData): Promise<{ erro: string; aviso: string }> 
   return { erro: "", aviso: j.aviso ?? "" };
 }
 
-function useAcao() {
+export function useAcao() {
   const router = useRouter();
   const [estado, setEstado] = useState({ ocupado: false, erro: "", aviso: "" });
   const rodar = async (dados: Record<string, string> | FormData) => {
@@ -196,7 +196,7 @@ export interface LinksEmail {
 }
 
 /** Baixa um arquivo do site (mesma origem: o nome do `download` vale). */
-function baixar(url: string, nome: string) {
+export function baixar(url: string, nome: string) {
   const a = document.createElement("a");
   a.href = url; a.download = nome; a.rel = "noopener";
   document.body.appendChild(a); a.click(); a.remove();
@@ -313,7 +313,7 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
           arraste-os da barra de downloads para o e-mail (ou, no Outlook, “Anexar” → pasta Downloads).
           Depois de enviar, clique em “Marcar como enviado”.
           {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a> (anexe os mesmos arquivos)
-          {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.
+          {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com os anexos (.eml)</a>.
         </p>
       )}
       {recado}

@@ -5,15 +5,15 @@ import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
 import { arquivoFoto, fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos, temModelo } from "@/lib/cadastroMaterial/dados";
-import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
-import { arquivoModelo, arquivoPlanilha, COLUNAS_PLANILHA, colunasVazias } from "@/lib/cadastroMaterial/planilha";
+import { type Destinatarios, type FichaAtivo, itemEmail, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
+import { arquivoLote, COLUNAS_PLANILHA, colunasVazias } from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
-import { origemRequisicao } from "@/lib/ubm/qr";
 
 import { Controles } from "../planos/_comum/Controles";
 import { um, type Params } from "../planos/_comum/params";
+import { EnvioLote } from "./EnvioLote";
 import { AcoesPedido, EditorDestinatarios, LISTA_EQUIPAMENTOS, NovoPedido } from "./Formularios";
 
 export const metadata: Metadata = { title: "Cadastro de material" };
@@ -68,15 +68,20 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const k = R.resumo(todos, mesAtual);
   const planilha = `/api/cadastro_material?${new URLSearchParams({ planilha: "1", situacao, mes, q })}`;
   const esperando = papel.pcm;
-  const remetente = u.nome || u.login;
-  // ficha do IH08 e endereço do site só para quem monta o e-mail (o PCM); o link do pedido usa o endereço por onde o PCM
-  // abriu o site (a variável URL_SITE pode apontar para um endereço antigo)
-  const [fichas, site, modelo] = papel.pcm ? await Promise.all([fichasAtivos(), origemRequisicao(), temModelo()]) : [new Map<string, FichaAtivo>(), "", false];
+  // ficha do IH08 só para quem monta o e-mail (o PCM)
+  const [fichas, modelo] = papel.pcm ? await Promise.all([fichasAtivos(), temModelo()]) : [new Map<string, FichaAtivo>(), false];
+  const ext = modelo ? "xlsm" as const : "xlsx" as const;
+  // vários materiais num e-mail só: os pedidos que aguardam envio (todos, sem os filtros da lista)
+  const lote = papel.pcm ? todos.filter((p) => p.situacao === R.AG_ENVIO && R.podeAbrirEmail(papel, p)).map((p) => ({
+    id: p.id, sap: p.sap, descricao: p.descricao, tag: p.equipamento.tag,
+    foto: p.foto ? `${fotoUrl(p, "pedido")}&baixar=1` : "", fotoArquivo: p.foto ? arquivoFoto(p.sap, p.foto.tipo) : "",
+    item: itemEmail(p, { catalogo: catalogoSap.get(semZeros(p.sap)), ativo: fichas.get(p.equipamento.tag) }),
+  })) : [];
 
   return (
     <Pagina>
       <Cabecalho titulo="Cadastro de material," destaque="do pedido ao e-mail de inclusão no almoxarifado." sobre="Custos e suprimentos"
-        subtitulo="Quem tem a aba lança o pedido com a foto e os dados da planilha de inclusão; o PCM abre o e-mail pronto no Outlook na Web, arrasta os anexos baixados (foto e planilha preenchida), envia e marca como enviado. O site guarda e rastreia as solicitações." />
+        subtitulo="Quem tem a aba lança o pedido com a foto e os dados da planilha de inclusão; o PCM junta um ou vários pedidos num e-mail pronto no Outlook na Web, arrasta os anexos baixados (fotos e planilha preenchida), envia e marca como enviado. O site guarda e rastreia as solicitações." />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi rotulo="Aguardando envio" valor={inteiro(k.agEnvio)} detalhe="pedidos para o PCM enviar" tom="azul" />
@@ -86,6 +91,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
       </div>
 
       {papel.pcm && <EditorDestinatarios para={destinatarios.para.join("; ")} cc={destinatarios.cc.join("; ")} assunto={destinatarios.assunto} />}
+      {papel.pcm && <EnvioLote pedidos={lote} destinatarios={destinatarios} ext={ext} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <Controles className="min-w-0 flex-1" controles={[
@@ -113,7 +119,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
         ) : (
           <ul className="grid items-start gap-3 lg:grid-cols-2">
             {lista.map((p) => <CartaoPedido key={p.id} p={p} papel={papel} catalogo={catalogoSap.get(semZeros(p.sap))}
-              destinatarios={destinatarios} remetente={remetente} ativo={fichas.get(p.equipamento.tag)} site={site} modelo={modelo} />)}
+              destinatarios={destinatarios} ativo={fichas.get(p.equipamento.tag)} ext={ext} />)}
           </ul>
         )}
       </Secao>
@@ -139,8 +145,8 @@ function planilhaEmTexto(d: R.DadosPlanilha): Partial<Record<(typeof R.CAMPOS_PL
   }));
 }
 
-function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, site, modelo }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
-  destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string; modelo: boolean }) {
+function CartaoPedido({ p, papel, catalogo, destinatarios, ativo, ext }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
+  destinatarios: Destinatarios; ativo?: FichaAtivo; ext: "xlsx" | "xlsm" }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
   const email = R.podeAbrirEmail(papel, p);
   const vazias = colunasVazias(p, { catalogo, solicitante: R.solicitanteDe(p) });
@@ -150,9 +156,9 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
     foto: p.foto ? `${fotoUrl(p, "pedido")}&baixar=1` : "",
     fotoArquivo: p.foto ? arquivoFoto(p.sap, p.foto.tipo) : "",
     planilha: `/api/cadastro_material?${new URLSearchParams({ xlsx: p.id })}`,
-    planilhaArquivo: modelo ? arquivoModelo(p) : arquivoPlanilha(p),
+    planilhaArquivo: arquivoLote([p], ext),
     ...(() => {
-      const e = montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined });
+      const e = montarEmail([itemEmail(p, { catalogo, ativo })], destinatarios);
       return { web: outlookWeb(destinatarios, e), mailto: mailto(destinatarios, e) };
     })(),
     semDestinatarios: !destinatarios.para.length,

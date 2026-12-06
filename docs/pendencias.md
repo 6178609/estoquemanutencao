@@ -8,7 +8,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
   conferir em Usuários quem está marcado como PCM. O botão abre o Outlook na Web numa aba nova e baixa a foto e a planilha preenchida (o modelo original .xlsm do repositório de dados, `app/modelos/`; trocar o modelo = substituir esse arquivo mantendo a aba "Solicitação de Inclusão" e a linha 8) para arrastar no e-mail (o link do
   Outlook na Web não leva anexo; anexar sozinho exigiria app no Microsoft Graph, a liberar pela TI). Conferir se `URL_SITE` na
   Vercel ainda aponta para o endereço antigo do Streamlit (afeta o endereço do QR da UBM).
-  O corpo agora é descritivo (material, aplicação com dados do IH08, observação, solicitação com link); conferir num envio real.
+  O corpo agora é gerencial (resumo + um bloco por material, sem assinatura nem dados da solicitação) e vários pedidos podem ir
+  num e-mail só com uma planilha de N linhas; conferir num envio real se o Excel abre o .xlsm com várias linhas sem aviso.
 - **06/12/2026:** saíram as abas Planta 3D e Indicadores SIM (MP); Requisições virou sub-aba de Custos. Conferir em Usuários
   quem tinha só "Requisições" na lista (precisa da aba Custos para continuar vendo).
 

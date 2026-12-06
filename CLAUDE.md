@@ -52,13 +52,17 @@
 - **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
   rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
   (`outlook.office.com/mail/deeplink/compose?mailtouri=<mailto completo>`: os parâmetros soltos não levam o Cc; pedido do usuário,
-  06/12/2026; `outlookWeb` em `email.ts`; o link do pedido no texto usa a origem da requisição, não `URL_SITE`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
-  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
-  centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta quando o
-  link passa do limite. O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha
+  06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
+  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" (vários: "- N ITENS - SAP a, b… e mais k") e o **texto gerencial** (pedido do usuário,
+  06/12/2026: sem assinatura e sem "dados da solicitação"/solicitante/data/link): abertura, RESUMO (itens, equipamentos, valor estimado,
+  anexos), um bloco por material (`1) SAP x – nome` + Aplicação/Compra (RC)/Estoque/Classificação/Observação, só o que está preenchido) e o
+  pedido de confirmação; versão compacta (uma linha por item) quando o link passa do limite. **Vários materiais num e-mail só** (mesmo
+  pedido): bloco "Enviar vários materiais num e-mail só" (`EnvioLote.tsx`) marca os pedidos aguardando envio, abre um e-mail, baixa as fotos
+  e UMA planilha com uma linha por pedido (`?xlsx=id1,id2`, `?eml=id1,id2`, até `MAX_LOTE` = 50, `pedidosDoLote`) e "Marcar os N como
+  enviados". O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha
   "Solicitação de Inclusão" preenchida (`?xlsx=<pedido>`, só PCM; `lib/cadastroMaterial/planilha.ts`): **o próprio modelo original**
   (.xlsm, só no repositório de dados em `app/modelos/solicitacao_inclusao_almoxarifado.xlsm`, pedido do usuário, 06/12/2026) com a
-  linha 8 da aba trocada pelos dados do pedido (`preencherModelo`, estilos e resto do arquivo intactos, recalcula ao abrir); sem o
+  linha 8 da aba trocada pelos dados do pedido (`preencherModelo`; vários pedidos = linhas 8, 9…, com SUBTOTAL da linha 6, formatação e validações estendidas, estilos e resto do arquivo intactos, recalcula ao abrir); sem o
   modelo, uma planilha simples com as mesmas colunas (Código … Data). Baixa antes de abrir a aba, para o PCM arrastar, e o cartão tem "Baixar foto"/"Baixar planilha" (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
   dois anexos). O pedido tem as colunas do Excel no formulário, na ordem e com os nomes do modelo (pedido do usuário, 06/12/2026:
   preencher 100% da planilha, **nada obrigatório**): umb, Condição (Item Novo/Descrição Existente), Vida útil, Previsão, Classificação,

@@ -59,10 +59,10 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   expect(decodeURIComponent(uri.pathname)).toBe("almoxarifado@exemplo.invalid");
   expect(uri.searchParams.get("cc")).toBe("pcm@exemplo.invalid");
   expect(uri.searchParams.get("subject")).toContain("SAP 9999901");
-  expect(uri.searchParams.get("body")).toContain("1. MATERIAL");
-  expect(uri.searchParams.get("body")).toContain("planilha de solicitação de inclusão");
-  // o link do pedido usa o endereço por onde o site foi aberto
-  expect(uri.searchParams.get("body")).toContain(`${new URL(page.url()).origin}/cadastro_material?q=9999901`);
+  // texto gerencial: resumo + o material, sem assinatura nem "dados da solicitação"
+  const corpo = uri.searchParams.get("body")!;
+  for (const t of ["RESUMO", "• Itens: 1", "MATERIAL", "SAP 9999901", "Anexos: planilha"]) expect(corpo).toContain(t);
+  for (const t of ["Atenciosamente", "Solicitado por", "Pedido no site"]) expect(corpo).not.toContain(t);
   await aba.close();
   await expect(cartao.getByText(/os anexos foram baixados/)).toBeVisible();
   await expect(cartao.getByRole("link", { name: "Baixar planilha" })).toBeVisible();
@@ -77,7 +77,7 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   for (const t of ["PAR", "Item Novo", "12 meses", "Mecânico", "Nacional", "Estratégico", "Fornecedor Fictício", "<v>1368.52</v>", "<v>13685.2</v>", "PRENSA-01"]) expect(aba1).toContain(t);
 
   // opção de reserva: o .eml já com a foto em anexo
-  const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com a foto/ }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com os anexos/ }).click()]);
   expect(download.suggestedFilename()).toBe("pedido_material_SAP_9999901.eml");
   const eml = (await (await download.createReadStream()).toArray()).join("");
   expect(eml).toContain("X-Unsent: 1");
@@ -85,8 +85,17 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   expect(eml).toContain('filename="Foto_material_SAP_9999901.png"');
   expect(eml).toContain('filename="Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"');
 
-  // marca como enviado
-  await cartao.getByRole("button", { name: "Marcar como enviado" }).click();
+  // vários materiais num e-mail só: marca o pedido no bloco do lote, abre um e-mail e marca todos como enviados
+  const lote = page.getByRole("region", { name: "Enviar vários materiais num e-mail só" });
+  await lote.getByRole("checkbox", { name: /SAP 9999901/ }).check();
+  baixados.length = 0;
+  const [aba2] = await Promise.all([page.waitForEvent("popup"), lote.getByRole("button", { name: "Abrir e-mail no Outlook (1)" }).click()]);
+  const uri2 = new URL(new URL(aba2.url()).searchParams.get("mailtouri")!);
+  expect(uri2.searchParams.get("subject")).toContain("SAP 9999901");
+  await aba2.close();
+  await expect.poll(() => [...baixados].sort()).toEqual(["Foto_material_SAP_9999901.png", "Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"]);
+  page.once("dialog", (d) => void d.accept());
+  await lote.getByRole("button", { name: "Marcar como enviado" }).click();
   await expect(cartao.getByText("E-mail enviado", { exact: true })).toBeVisible();
   await expect(cartao.getByRole("button", { name: "Marcar como enviado" })).toHaveCount(0);
 
