@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
 
 import { Barras, Colunas, Grafico, Legenda, type Cor } from "@/components/graficos";
-import { PaginaWcm, Secao, SemDados } from "@/components/PaginaWcm";
+import { AbasVisao, PaginaWcm, Secao, SemDados } from "@/components/PaginaWcm";
 import { Cabecalho } from "@/components/ui";
 import { podeEditar } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
@@ -31,6 +31,7 @@ import { Orcamento } from "./_ui/Orcamento";
 import { ParaOnde } from "./_ui/ParaOnde";
 import { Termometro } from "./_ui/Termometro";
 import { Travado } from "./_ui/Travado";
+import { Requisicoes, VISAO_REQUISICOES, VISOES_CUSTOS } from "./_requisicoes/Requisicoes";
 
 export const metadata: Metadata = { title: "Custos" };
 export const dynamic = "force-dynamic";
@@ -56,9 +57,11 @@ const COL_ORD: Coluna[] = [
 export default async function Custos(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const u = await exigir("custos");
   const params = await props.searchParams;
+  if (params.visao === VISAO_REQUISICOES) return <Requisicoes u={u} params={params} />;
   const c = await contexto(params);
-  const titulo = <Cabecalho titulo="Custos," destaque="quanto custa manter a fábrica rodando." sobre="Manutenção Profissional"
-    subtitulo="Custo real das ordens (IW38) por mês, classe de manutenção, tipo, área, centro de trabalho e equipamento. Ordens canceladas não entram." />;
+  const titulo = <><Cabecalho titulo="Custos," destaque="quanto custa manter a fábrica rodando." sobre="Manutenção Profissional"
+    subtitulo="Custo real das ordens (IW38) por mês, classe de manutenção, tipo, área, centro de trabalho e equipamento. Ordens canceladas não entram." />
+    <AbasVisao visoes={[...VISOES_CUSTOS]} atual="Custos" params={params} /></>;
   if (!c.b.ordens.dados) return <PaginaWcm barra={barra(c)}>{titulo}<SemDados base="IW38 (ordens)" /></PaginaWcm>;
 
   const [[atual], d, campoEq] = await Promise.all([resultados(c), dados(c), campoDoEquipamento(c)]);

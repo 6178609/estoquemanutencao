@@ -43,7 +43,8 @@ const nextConfig: NextConfig = {
       { source: "/calendario", destination: "/planos", permanent: false },
       { source: "/semanal", destination: "/planos?vista=mapa&vis=mensal", permanent: false },
       // abas excluídas (pedido do usuário, 30/11/2026): endereço antigo leva ao Painel
-      ...["/qualidade", "/cartao", "/programacao_paradas", "/execucao", "/mao_de_obra", "/gestao_hh"].map((source) => ({ source, destination: "/painel", permanent: false }))];
+      { source: "/requisicoes", destination: "/custos?visao=Requisi%C3%A7%C3%B5es", permanent: false },
+      ...["/qualidade", "/cartao", "/programacao_paradas", "/execucao", "/mao_de_obra", "/gestao_hh", "/indicadores_sim", "/planta_3d"].map((source) => ({ source, destination: "/painel", permanent: false }))];
   },
   async headers() {
     const paginas = process.env.NODE_ENV === "production" ? [{ source: "/((?!api/).*)", headers: [{ key: "Content-Security-Policy", value: csp }] }] : [];

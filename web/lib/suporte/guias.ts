@@ -1374,7 +1374,6 @@ export const GUIAS: Guia[] = [
     ],
     links: [
       { rotulo: "Quebras, MTBF e MTTR", rota: "/confiabilidade" },
-      { rotulo: "Indicadores SIM (MP)", rota: "/indicadores_sim" },
     ],
   },
   {
@@ -1429,7 +1428,6 @@ export const GUIAS: Guia[] = [
     ],
     links: [
       { rotulo: "Custos", rota: "/custos" },
-      { rotulo: "Indicadores SIM (MP)", rota: "/indicadores_sim" },
     ],
   },
 ];

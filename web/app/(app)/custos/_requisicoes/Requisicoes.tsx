@@ -1,11 +1,10 @@
 import Link from "next/link";
-import type { Metadata } from "next";
 
 import { Barras, Grafico } from "@/components/graficos";
-import { Aviso, Secao, SemDados } from "@/components/PaginaWcm";
+import { AbasVisao, Aviso, Secao, SemDados } from "@/components/PaginaWcm";
 import { Cabecalho } from "@/components/ui";
-import { podeEditar, podeVer } from "@/lib/auth/acesso";
-import { exigir } from "@/lib/auth/sessao";
+import { podeEditar } from "@/lib/auth/acesso";
+import type { Usuario } from "@/lib/auth/acesso";
 import { lerCadastro } from "@/lib/dados/cadastros";
 import { brl, brlCurto, inteiro } from "@/lib/formato";
 import { bases } from "@/lib/wcm/dados";
@@ -14,16 +13,17 @@ import { ARQ_METAS } from "@/lib/wcm/indicadores";
 import type { Requisicao } from "@/lib/wcm/preparo";
 import { contarSolicitantes, escopoRequisicoes, pessoasAtivas, soManutencao, solicitantesDe } from "@/lib/wcm/solicitantes";
 import { dataBr } from "@/lib/wcm/util";
-import { FiltroPessoas } from "../custos/_ui/FiltroPessoas";
-import { Baixar, query } from "../ordens/_comum/Baixar";
-import { FiltrosLocais } from "../ordens/_comum/FiltrosLocais";
-import { Numeros } from "../ordens/_comum/Numeros";
-import { TabelaDados } from "../ordens/_comum/TabelaDados";
-import { faixaDe, href, paginar, type Params } from "../ordens/_comum/url";
+import { FiltroPessoas } from "../_ui/FiltroPessoas";
+import { Baixar, query } from "../../ordens/_comum/Baixar";
+import { FiltrosLocais } from "../../ordens/_comum/FiltrosLocais";
+import { Numeros } from "../../ordens/_comum/Numeros";
+import { TabelaDados } from "../../ordens/_comum/TabelaDados";
+import { faixaDe, href, paginar, type Params } from "../../ordens/_comum/url";
 import { COLUNAS, FAIXAS_ESPERA, PERIODOS, filtrar, lerFiltro, linha, ordenarReq, paraIso } from "./dados";
 
-export const metadata: Metadata = { title: "Requisições" };
-export const dynamic = "force-dynamic";
+/** Visões da aba Custos (sub-abas por ?visao=; pedido do usuário, 06/12/2026: Requisições dentro de Custos). */
+export const VISOES_CUSTOS = ["Custos", "Requisições"] as const;
+export const VISAO_REQUISICOES = "Requisições";
 
 /** Topo da escala com folga para o rótulo de valor na ponta da barra (R$ é mais longo). */
 const folga = (xs: [string, number][]) => Math.max(1, ...xs.map(([, v]) => v)) * 1.18;
@@ -32,12 +32,12 @@ function Moldura({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto w-full max-w-[1320px] space-y-10 px-4 py-8 sm:px-8">{children}</div>;
 }
 
-export default async function Requisicoes(props: { searchParams: Promise<Params> }) {
-  const u = await exigir("requisicoes");
-  const params = await props.searchParams;
+/** Sub-aba "Requisições" da aba Custos (o acesso já foi conferido pela página: aba custos). */
+export async function Requisicoes({ u, params }: { u: Usuario; params: Params }) {
+  const abas = <AbasVisao visoes={[...VISOES_CUSTOS]} atual={VISAO_REQUISICOES} params={params} />;
   const [b, metas] = await Promise.all([bases(), lerCadastro(ARQ_METAS)]);
   const daBase = b.requisicoes.dados;
-  if (!daBase) return <Moldura><Cabecalho titulo="Requisições de compra" /><SemDados base="Requisições de compra" /></Moldura>;
+  if (!daBase) return <Moldura><Cabecalho titulo="Requisições de compra" />{abas}<SemDados base="Requisições de compra" /></Moldura>;
   // pessoas da manutenção (Metas › "_solicitantes"; mesmo filtro da aba Custos): padrão só elas; pes=todas mostra a fábrica inteira
   const padraoPessoas = solicitantesDe(metas);
   const pessoas = pessoasAtivas(params, padraoPessoas);
@@ -71,9 +71,10 @@ export default async function Requisicoes(props: { searchParams: Promise<Params>
     <Moldura>
       <Cabecalho titulo="Requisições de compra," destaque="o que espera aprovação, com quem e há quanto tempo." sobre="Custos e suprimentos"
         subtitulo={`Período pelo “Enviado em”: ${periodoTxt}. Requisições de: ${escopoRequisicoes(pessoas.length || undefined)}. Os filtros de área e centro não se aplicam às requisições.`} />
+      {abas}
 
       <FiltroPessoas disponiveis={contarSolicitantes(daBase)} ativos={pessoas} padrao={padraoPessoas}
-        podeSalvarPadrao={podeEditar(u) && podeVer(u, "custos")} />
+        podeSalvarPadrao={podeEditar(u)} />
 
       <Secao titulo="Requisições" destaque="do filtro" acoes={<Baixar href={`/api/requisicoes?${query(params, ["pag"])}`}>Baixar requisições (CSV)</Baixar>}>
         <FiltrosLocais campos={[

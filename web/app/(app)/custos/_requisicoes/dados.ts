@@ -3,8 +3,8 @@ import "server-only";
 import { deIsoDia, paraIso } from "@/lib/wcm/filtros";
 import type { Requisicao } from "@/lib/wcm/preparo";
 import { dia, inicioDoMes, partes, somarMeses, type Dia } from "@/lib/wcm/util";
-import type { Coluna, Linha } from "../ordens/_comum/TabelaDados";
-import { casa, ligado, lista, ordenar, termos, um, type Params } from "../ordens/_comum/url";
+import type { Coluna, Linha } from "../../ordens/_comum/TabelaDados";
+import { casa, ligado, lista, ordenar, termos, um, type Params } from "../../ordens/_comum/url";
 
 /**
  * Requisições de compra . Sem os filtros globais (não têm área/centro): período

@@ -51,6 +51,6 @@ Testes das correções: `web/testes/seguranca.test.ts` (vitest) e `web/e2e/segur
 4. Gravação em `/api` por `fetch` do próprio site (o proxy recusa outra origem); rotina agendada com `CRON_SECRET` em tempo constante.
 5. Saída: CSV com `celulaSegura`; link vindo de dado só http(s); nada de `dangerouslySetInnerHTML` com texto do usuário; arquivo servido com `nosniff` (imagem com `CSP: sandbox`).
 6. Erro: para a tela só `FonteErro`/mensagem pensada; o resto vai para o log, sem token nem dado pessoal.
-7. Busca de URL externa: só pelo `baixarConferido` (SSRF), ou um serviço de endereço FIXO com a entrada reduzida a números validados (como a imagem de satélite da Planta 3D: z/x/y dentro de uma caixa), chave só no servidor.
+7. Busca de URL externa: só pelo `baixarConferido` (SSRF), ou um serviço de endereço FIXO com a entrada reduzida a números validados (entrada só em números validados dentro de uma faixa), chave só no servidor.
 8. Nada de segredo em `NEXT_PUBLIC_*`, arquivo, commit ou log; testes só com dados fictícios.
 9. Teste: vitest da regra e, se for tela, e2e; `npx tsc --noEmit && npx vitest run && npx eslint .` antes de publicar.

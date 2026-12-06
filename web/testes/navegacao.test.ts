@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { podeVer } from "@/lib/auth/acesso";
 import { ABAS_EXCLUIDAS, GRUPOS, TODAS } from "@/lib/navegacao";
 
-const EXCLUIDAS = ["qualidade", "cartao", "programacao_paradas", "execucao", "mao_de_obra", "gestao_hh"];
+const EXCLUIDAS = ["qualidade", "cartao", "programacao_paradas", "execucao", "mao_de_obra", "gestao_hh", "indicadores_sim", "planta_3d", "requisicoes"];
 
 describe("menu lateral", () => {
   it("abas excluídas (pedido do usuário, 30/11/2026) saem do menu e do acesso, mesmo marcadas na lista", () => {

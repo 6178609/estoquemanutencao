@@ -4,9 +4,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
-- **Planta 3D com satélite (01/12):** chão de satélite (Esri World Imagery), prédios na altura real e "Alinhar ao satélite" no editor.
-  Falta o usuário criar a chave `ARCGIS_API_KEY` (passo 4b de `docs/liberacoes.md`), fazer o redeploy e alinhar o desenho sobre a
-  foto (Editar planta → Alinhar ao satélite); só então conferir em produção a imagem, a escala e a posição dos prédios.
+- **06/12/2026:** saíram as abas Planta 3D e Indicadores SIM (MP); Requisições virou sub-aba de Custos. Conferir em Usuários
+  quem tinha só "Requisições" na lista (precisa da aba Custos para continuar vendo).
 
 - **Custo dos materiais (26/11):** base nova em Fontes de dados (preço médio do SAP); preço e valor no Estoque, UBM e Machine Ledger só para quem vê a aba Custos. Reenviar a planilha quando os preços mudarem (aviso de desatualizada após 35 dias).
 
