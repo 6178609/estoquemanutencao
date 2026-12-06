@@ -190,3 +190,18 @@ export function mailto(d: Destinatarios, e: DadosEmail): string {
   }
   return montar("", false);
 }
+
+/** Outlook na Web (pedido do usuário, 06/12/2026: abrir sempre pelo navegador): tela de novo e-mail já preenchida. */
+export const OUTLOOK_WEB = "https://outlook.office.com/mail/deeplink/compose";
+/** O link do navegador aceita bem mais que o mailto:; acima disso vai o texto compacto. */
+export const MAX_OUTLOOK_WEB = 7000;
+
+/** Link do Outlook na Web com Para, Cc, assunto e o texto (a foto vai colada pelo PCM, copiada pelo site). */
+export function outlookWeb(d: Destinatarios, e: DadosEmail): string {
+  const colar = (t: string) => t.replace(FRASE_FOTO, "Foto do material (colada abaixo):");
+  const montar = (corpo: string) => `${OUTLOOK_WEB}?${[
+    `to=${encodeURIComponent(d.para.join(","))}`, ...(d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
+    `subject=${encodeURIComponent(e.assunto)}`, `body=${encodeURIComponent(corpo)}`].join("&")}`;
+  const completo = montar(colar(e.texto));
+  return completo.length <= MAX_OUTLOOK_WEB ? completo : montar(colar(e.compacto));
+}

@@ -32,11 +32,20 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await expect(cartao.getByText("Aguardando envio", { exact: true })).toBeVisible();
   await expect(cartao.getByRole("img", { name: descricao }).first()).toBeVisible();
 
-  // PCM abre o e-mail: o Outlook abre pelo mailto: (com destinatários, assunto e texto) e a foto vai para a área de transferência
+  // PCM abre o e-mail: o Outlook na Web abre numa aba nova (destinatários, assunto e texto) e a foto vai para a área de transferência
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await cartao.getByRole("button", { name: "Abrir e-mail no Outlook" }).click();
+  await page.context().route("https://outlook.office.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Outlook</title>" }));
+  const [aba] = await Promise.all([page.waitForEvent("popup"), cartao.getByRole("button", { name: "Abrir e-mail no Outlook" }).click()]);
+  const web = new URL(aba.url());
+  expect(`${web.origin}${web.pathname}`).toBe("https://outlook.office.com/mail/deeplink/compose");
+  expect(web.searchParams.get("to")).toBe("almoxarifado@exemplo.invalid");
+  expect(web.searchParams.get("subject")).toContain("SAP 9999901");
+  expect(web.searchParams.get("body")).toContain("1. MATERIAL");
+  await aba.close();
+  await page.bringToFront();
   await expect(cartao.getByText(/foto foi copiada/)).toBeVisible();
   expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? [])).toContain("image/png");
+  await expect(cartao.getByRole("link", { name: "abrir no programa de e-mail do PC" })).toHaveAttribute("href", /^mailto:/);
 
   // opção de reserva: o .eml já com a foto em anexo
   const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com a foto/ }).click()]);

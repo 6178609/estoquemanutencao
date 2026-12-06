@@ -379,6 +379,14 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(lr).toContain("cc=pessoa.ficticia.0");
     expect(decodeURIComponent(lr)).toContain("PCM Fictício\r\nPCM – Manutenção");
     expect(decodeURIComponent(lr)).toContain("Centro de custo: CC-000");
+    // Outlook na Web: Para, Cc, assunto e o texto completo
+    const w = new URL(E.outlookWeb(real, completo));
+    expect(`${w.origin}${w.pathname}`).toBe(E.OUTLOOK_WEB);
+    expect(w.searchParams.get("to")).toBe(real.para.join(","));
+    expect(w.searchParams.get("cc")).toBe(real.cc.join(","));
+    expect(w.searchParams.get("subject")).toBe(completo.assunto);
+    expect(w.searchParams.get("body")).toBe(completo.texto.replace(E.FRASE_FOTO, "Foto do material (colada abaixo):"));
+    expect(new URL(E.outlookWeb({ ...D, cc: [] }, completo)).searchParams.has("cc")).toBe(false);
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
     const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
     const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
@@ -387,5 +395,8 @@ describe("cadastro de material: e-mail (puro)", () => {
     // emoji em todo o texto: o corte não parte um caractere (sem URIError)
     const emoji = E.montarEmail(ped({ observacao: "🔧".repeat(300), descricao: "⚙️".repeat(100) }), D, { remetente: "P" });
     for (const dd of [D, muitosCc]) expect(() => decodeURIComponent(E.mailto(dd, emoji))).not.toThrow();
+    // texto enorme: o Outlook na Web leva o compacto e fica no limite
+    const enorme = E.montarEmail(ped({ observacao: "x".repeat(300) }), { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) }, { remetente: "P", catalogo: "é".repeat(150) });
+    expect(E.outlookWeb(D, enorme).length).toBeLessThanOrEqual(E.MAX_OUTLOOK_WEB);
   });
 });
