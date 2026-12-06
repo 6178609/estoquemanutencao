@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { entrarNaDemo, telaAbriu } from "./apoio";
 
 // as telas mais usadas: cada uma abre, sem erro na página e sem bloqueio da CSP
-const TELAS = ["/", "/painel", "/estoque", "/ordens", "/equipamentos", "/mro", 
+const TELAS = ["/", "/painel", "/estoque", "/ordens", "/equipamentos", "/mro", "/custos?visao=Requisi%C3%A7%C3%B5es",
   "/confiabilidade", "/saude", "/planos", "/planos?vista=mapa", "/mapa52", "/confiabilidade_tipos", "/confiabilidade?visao=Por tipo de ordem", "/cadastro_material", "/custos", "/custos?cmes=2026-01", "/dados", "/metas"];
 
 test("telas principais abrem sem erro", async ({ page }) => {

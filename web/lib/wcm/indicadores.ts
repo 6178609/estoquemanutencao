@@ -70,7 +70,7 @@ export const KPIS: Kpi[] = [
   k("custo_medio", "Custo médio por ordem", "R$", -1, null, CUSTOS, "/custos", "Custo real ÷ ordens com custo no período."),
   k("itens_zerados", "Itens zerados no estoque", "un", -1, null, SUPRIMENTOS, "/estoque", "Materiais do MB52 com saldo zero ou negativo.", { foto: true }),
   k("pecas_criticas", "Peças críticas em falta", "un", -1, 0, SUPRIMENTOS, "/estoque", "Peças vinculadas a equipamentos de criticidade Alta zeradas ou abaixo do mínimo.", { foto: true }),
-  k("req_dias", "Dias médios aguardando aprovação", "dias", -1, 7, SUPRIMENTOS, "/requisicoes", "Média de dias das requisições pendentes de aprovação.", { foto: true }),
+  k("req_dias", "Dias médios aguardando aprovação", "dias", -1, 7, SUPRIMENTOS, "/custos?visao=Requisi%C3%A7%C3%B5es", "Média de dias das requisições pendentes de aprovação.", { foto: true }),
 ];
 export const POR_ID: Record<string, Kpi> = Object.fromEntries(KPIS.map((x) => [x.id, x]));
 
