@@ -52,7 +52,9 @@
 - **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
   rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre o programa de e-mail padrão pelo `mailto:`
   (sem baixar arquivo; o .eml baixado ficava preso no navegador) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
-  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto com os dados do pedido, e copia a foto (PNG) para colar com Ctrl+V
+  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
+  centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta no
+  `mailto:` para caber no limite, e copia a foto (PNG) para colar com Ctrl+V
   (reserva: baixar a foto, ou o `.eml` com "X-Unsent: 1" e a foto em anexo); depois "Marcar como enviado"
   (vincula o SAP ao equipamento), "Cancelar" (motivo) e "Reabrir". Sem validação do almoxarifado; pedidos antigos são lidos nas situações
   novas. Destinatários só no repositório de dados (`cadastro_material_email.json`, editados pelo PCM na aba). Regras em
