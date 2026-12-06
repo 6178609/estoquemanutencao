@@ -46,6 +46,8 @@ const TRANSICOES: Record<string, Situacao> = {
   [`${AG_ENVIO}|enviar`]: ENVIADO,
   [`${AG_ENVIO}|cancelar`]: CANCELADO,
   [`${CANCELADO}|reabrir`]: AG_ENVIO,
+  // marcou como enviado por engano: o PCM volta para "Aguardando envio" (o vínculo do SAP ao equipamento fica)
+  [`${ENVIADO}|reabrir`]: AG_ENVIO,
 };
 
 /** Para onde o pedido vai com a ação (null = transição não permitida). */

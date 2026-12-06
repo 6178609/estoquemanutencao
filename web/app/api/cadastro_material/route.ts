@@ -38,6 +38,7 @@ export async function GET(req: NextRequest) {
 
   const emlDe = p.get("eml");
   if (emlDe !== null) {
+    if (!cad.papelDe(u, true).pcm) return new NextResponse("Só o PCM abre o e-mail do pedido.", { status: 403 });
     try {
       const ped = (await cad.lerPedidos(true)).find((x) => x.id === emlDe);
       const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];

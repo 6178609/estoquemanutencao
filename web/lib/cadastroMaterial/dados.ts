@@ -248,7 +248,8 @@ export async function emailDoPedido(p: Papel, id: string, remetente: string, cat
   const d = await lerDestinatarios();
   const e = montarEmail(ped, d, { remetente, catalogo });
   const foto = ped.foto ? await lerFoto(id, "pedido") : null;
-  const anexo = foto && ped.foto ? { foto: ped.foto, bytes: foto.bytes } : null;
+  // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
+  const anexo = foto && ped.foto ? { foto: { ...ped.foto, tipo: foto.tipo }, bytes: foto.bytes } : null;
   return { eml: eml(d, e, anexo), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
 }
 

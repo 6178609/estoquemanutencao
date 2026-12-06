@@ -25,6 +25,7 @@ describe("cadastro de material: regras", () => {
     expect(R.proximaSituacao(R.CANCELADO, "reabrir")).toBe(R.AG_ENVIO);
     expect(R.proximaSituacao(R.ENVIADO, "enviar")).toBeNull();
     expect(R.proximaSituacao(R.ENVIADO, "cancelar")).toBeNull();
+    expect(R.proximaSituacao(R.ENVIADO, "reabrir")).toBe(R.AG_ENVIO);
     expect(R.proximaSituacao(R.AG_ENVIO, "reabrir")).toBeNull();
   });
 
@@ -336,16 +337,26 @@ describe("cadastro de material: e-mail (puro)", () => {
     const e = E.montarEmail(p, D, { remetente: "P" });
     const m = E.eml(D, e, { foto, bytes: new Uint8Array([1, 2, 3]) }, "fronteira");
     expect(m.startsWith("X-Unsent: 1\r\nTo: a@exemplo.invalid\r\nCc: b@exemplo.invalid\r\nSubject: =?UTF-8?B?")).toBe(true);
+    // nenhuma linha passa de 998 caracteres, nem com 40 destinatários; palavras codificadas até 75
+    const muitos = Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`);
+    const grande = E.eml({ ...D, para: muitos, cc: muitos }, e, null);
+    expect(Math.max(...grande.split("\r\n").map((l) => l.length))).toBeLessThanOrEqual(998);
+    expect(Math.max(...(grande.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? []).map((w) => w.length))).toBeLessThanOrEqual(75);
     expect(m).toContain('boundary="fronteira"');
     expect(m).toContain('Content-Type: image/jpeg; name="foto.jpg"');
     expect(m).toContain("AQID");
     expect(m.trimEnd().endsWith("--fronteira--")).toBe(true);
-    const assunto = m.match(/Subject: =\?UTF-8\?B\?([^?]+)\?=/)![1];
-    expect(Buffer.from(assunto, "base64").toString()).toBe(e.assunto);
+    const assunto = m.slice(m.indexOf("Subject: "), m.indexOf("\r\nMIME-Version"));
+    expect([...assunto.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)].map((x) => Buffer.from(x[1], "base64").toString()).join("")).toBe(e.assunto);
     expect(E.eml({ ...D, cc: [] }, e, null)).not.toContain("Cc:");
     const link = E.mailto(D, e);
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
     expect(decodeURIComponent(link)).toContain("está no site");
+    // link longo (observação grande, 40 em Cc) fica abaixo do limite
+    const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
+    const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
+    expect(E.mailto(muitosCc, longo).length).toBeLessThanOrEqual(E.MAX_MAILTO);
+    expect(E.mailto(muitosCc, longo).startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
   });
 });

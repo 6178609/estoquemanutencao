@@ -189,7 +189,7 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
         )}
         {pode.cancelar && <button type="button" disabled={a.ocupado} onClick={() => setAberto("cancelar")} className={BOTAO_LINHA}><X className="size-3.5" /> Cancelar</button>}
         {pode.reabrir && (
-          <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "reabrir" })} className={BOTAO_LINHA}>
+          <button type="button" disabled={a.ocupado} onClick={() => confirm("Voltar o pedido para “Aguardando envio”?") && void a.rodar({ ...base, acao: "reabrir" })} className={BOTAO_LINHA}>
             <RotateCcw className="size-3.5" /> Reabrir
           </button>
         )}

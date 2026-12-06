@@ -87,15 +87,27 @@ export function montarEmail(p: Pedido, d: Destinatarios, o: { remetente: string;
 }
 
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64").replace(/.{76}/g, "$&\r\n");
-const cabecalho = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v).toString("base64")}?=`);
+/** Assunto em ASCII fica como está; senão, palavras codificadas de até 45 bytes (sem partir um caractere), dobradas. */
+function cabecalho(v: string): string {
+  if (/^[\x20-\x7e]*$/.test(v)) return v;
+  const partes: string[] = [];
+  let atual = "";
+  for (const ch of v) {
+    if (Buffer.byteLength(atual + ch) > 45) { partes.push(atual); atual = ""; }
+    atual += ch;
+  }
+  if (atual) partes.push(atual);
+  return partes.map((x) => `=?UTF-8?B?${Buffer.from(x).toString("base64")}?=`).join("\r\n ");
+}
 
 /** Mensagem .eml (rascunho não enviado) com o texto, o HTML e a foto em anexo. */
 export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes: Uint8Array } | null, fronteira = "cm-" + Date.now().toString(36)): string {
   const alt = `${fronteira}-alt`;
   const linhas = [
     "X-Unsent: 1",
-    `To: ${d.para.join(", ")}`,
-    ...(d.cc.length ? [`Cc: ${d.cc.join(", ")}`] : []),
+    // um endereço por linha dobrada: a linha não passa do limite de 998 caracteres
+    `To: ${d.para.join(",\r\n ")}`,
+    ...(d.cc.length ? [`Cc: ${d.cc.join(",\r\n ")}`] : []),
     `Subject: ${cabecalho(e.assunto)}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${fronteira}"`,
@@ -126,9 +138,23 @@ export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes:
   return linhas.join("\r\n");
 }
 
-/** Link mailto: (sem anexo; para quando o .eml não abrir). */
+/** Tamanho máximo do link mailto: (o Windows/Outlook cortam por volta de 2.000 caracteres). */
+export const MAX_MAILTO = 1900;
+
+/** Link mailto: (sem anexo; para quando o .eml não abrir). Longo demais: corta o texto e, se preciso, tira o Cc. */
 export function mailto(d: Destinatarios, e: DadosEmail): string {
-  const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
-    `body=${encodeURIComponent(e.texto.replace("A foto do material segue em anexo.", "A foto do material está no site (aba Cadastro de material)."))}`];
-  return `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
+  const texto = e.texto.replace("A foto do material segue em anexo.", "A foto do material está no site (aba Cadastro de material).");
+  const montar = (corpo: string, comCc: boolean) => {
+    const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(comCc && d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
+      `body=${encodeURIComponent(corpo)}`];
+    return `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
+  };
+  for (const comCc of [true, false]) {
+    if (montar(texto, comCc).length <= MAX_MAILTO) return montar(texto, comCc);
+    // corta o texto (mantendo o começo, que tem os dados principais) até caber
+    let n = texto.length;
+    while (n > 0 && montar(`${texto.slice(0, n)}…`, comCc).length > MAX_MAILTO) n -= 50;
+    if (n > 200) return montar(`${texto.slice(0, n)}…`, comCc);
+  }
+  return montar("", false).slice(0, MAX_MAILTO);
 }
