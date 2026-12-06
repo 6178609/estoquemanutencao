@@ -132,7 +132,8 @@ export function NovoPedido() {
 }
 
 export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean; email: boolean }
-export interface LinksEmail { eml: string; mailto: string; foto: string; semDestinatarios: boolean }
+/** `web` = Outlook na Web (o botão); `mailto` = programa de e-mail do PC; `eml` = rascunho com a foto em anexo. */
+export interface LinksEmail { eml: string; web: string; mailto: string; foto: string; semDestinatarios: boolean }
 
 /** Foto do pedido em PNG (o formato que a área de transferência aceita), redesenhada no navegador. */
 async function fotoPng(url: string): Promise<Blob> {
@@ -146,8 +147,11 @@ async function fotoPng(url: string): Promise<Blob> {
   return new Promise((ok, erro) => c.toBlob((b) => (b ? ok(b) : erro(new Error("png"))), "image/png"));
 }
 
-/** Copia a foto (true = copiou) e abre o e-mail no programa padrão (Outlook) pelo mailto:. */
-async function abrirNoOutlook(email: LinksEmail): Promise<boolean> {
+/**
+ * Copia a foto e abre o Outlook na Web numa aba nova, com o e-mail preenchido (pedido do usuário, 06/12/2026: sempre pelo
+ * navegador). A cópia vem antes: depois que a aba nova abre, a página perde o foco e o navegador recusa a área de transferência.
+ */
+async function abrirNoOutlook(email: LinksEmail): Promise<{ copiou: boolean; abriu: boolean }> {
   let copiou = false;
   if (email.foto && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
     try {
@@ -156,15 +160,16 @@ async function abrirNoOutlook(email: LinksEmail): Promise<boolean> {
       copiou = true;
     } catch { /* sem permissão ou navegador antigo: a pessoa anexa a foto */ }
   }
-  window.location.href = email.mailto;
-  return copiou;
+  const aba = window.open(email.web, "_blank");
+  if (aba) aba.opener = null;
+  return { copiou, abriu: !!aba };
 }
 
 /** Ações de um pedido: só as que valem para quem está vendo (conferidas de novo no servidor). */
 export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode: Permissoes; email?: LinksEmail }) {
   const a = useAcao();
   const [aberto, setAberto] = useState<"" | "editar" | "cancelar">("");
-  const [abriu, setAbriu] = useState<"" | "copiou" | "sem_foto">("");
+  const [abriu, setAbriu] = useState<null | { copiou: boolean; abriu: boolean }>(null);
   const base = { id: pedido.id };
   const algum = Object.values(pode).some(Boolean);
   const fechar = () => setAberto("");
@@ -204,8 +209,8 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
       <div className="flex flex-wrap items-center gap-1.5">
         {pode.email && email && (
           <button type="button" className={BOTAO_COMPACTO}
-            title="Abre o e-mail pronto no Outlook e copia a foto do material para colar (Ctrl+V)"
-            onClick={async () => setAbriu((await abrirNoOutlook(email)) ? "copiou" : "sem_foto")}>
+            title="Abre o e-mail pronto no Outlook na Web (nova aba) e copia a foto do material para colar (Ctrl+V)"
+            onClick={async () => setAbriu(await abrirNoOutlook(email))}>
             <Mail className="size-3.5" /> Abrir e-mail no Outlook
           </button>
         )}
@@ -237,11 +242,15 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
       )}
       {pode.email && email && abriu && (
         <p className="text-[12px] text-texto-3" role="status">
-          {abriu === "copiou"
-            ? <>O Outlook abriu o e-mail e a <b>foto foi copiada</b>: clique no fim do texto do e-mail e cole (Ctrl+V). </>
-            : <>O Outlook abriu o e-mail. {email.foto && <><a href={email.foto} download className="font-medium text-acao underline-offset-2 hover:underline">Baixe a foto</a> e anexe. </>}</>}
+          {abriu.abriu
+            ? <>O Outlook na Web abriu o e-mail numa aba nova. </>
+            : <>O navegador bloqueou a aba nova: <a href={email.web} target="_blank" rel="noopener noreferrer" className="font-medium text-acao underline-offset-2 hover:underline">abrir o e-mail no Outlook na Web</a>. </>}
+          {abriu.copiou
+            ? <>A <b>foto foi copiada</b>: clique no fim do texto do e-mail e cole (Ctrl+V). </>
+            : email.foto ? <><a href={email.foto} download className="font-medium text-acao underline-offset-2 hover:underline">Baixe a foto</a> e anexe. </> : null}
           Depois de enviar, clique em “Marcar como enviado”.
-          {" "}Outra opção: <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.
+          {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a>
+          {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.
         </p>
       )}
       {recado}

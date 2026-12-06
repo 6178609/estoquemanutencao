@@ -50,12 +50,12 @@
   tem usuário (mesmo Número Pessoal, também com zeros à esquerda, ou mesmo nome completo) e o segundo pedido da mesma pessoa
   enquanto o primeiro espera; a aprovação confere de novo (`jaTemUsuario` em `web/lib/auth/solicitacoes.ts`).
 - **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
-  rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre o programa de e-mail padrão pelo `mailto:`
-  (sem baixar arquivo; o .eml baixado ficava preso no navegador) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
+  rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
+  (`outlook.office.com/mail/deeplink/compose`, pedido do usuário, 06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
   INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
-  centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta no
-  `mailto:` para caber no limite, e copia a foto (PNG) para colar com Ctrl+V
-  (reserva: baixar a foto, ou o `.eml` com "X-Unsent: 1" e a foto em anexo); depois "Marcar como enviado"
+  centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta quando o
+  link passa do limite, e copia a foto (PNG) antes de abrir a aba, para colar com Ctrl+V
+  (reserva: baixar a foto, o `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e a foto em anexo); depois "Marcar como enviado"
   (vincula o SAP ao equipamento), "Cancelar" (motivo) e "Reabrir". Sem validação do almoxarifado; pedidos antigos são lidos nas situações
   novas. Destinatários só no repositório de dados (`cadastro_material_email.json`, editados pelo PCM na aba). Regras em
   `web/lib/cadastroMaterial/` (`email.ts` para o e-mail), rota `?eml=<pedido>`.

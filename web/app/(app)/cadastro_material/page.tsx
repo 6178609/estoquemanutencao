@@ -5,7 +5,7 @@ import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
 import { fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
-import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail } from "@/lib/cadastroMaterial/email";
+import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
@@ -137,7 +137,10 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
   const links = email ? {
     eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
     foto: p.foto ? fotoUrl(p, "pedido") : "",
-    mailto: mailto(destinatarios, montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined })),
+    ...(() => {
+      const e = montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined });
+      return { web: outlookWeb(destinatarios, e), mailto: mailto(destinatarios, e) };
+    })(),
     semDestinatarios: !destinatarios.para.length,
   } : undefined;
   return (
