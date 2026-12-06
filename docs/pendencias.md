@@ -6,7 +6,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 - **Cadastro de material por e-mail (06/12/2026):** o PCM precisa preencher na aba os "Destinatários do e-mail" (Para e Cc) e
   conferir em Usuários quem está marcado como PCM. O botão abre o Outlook na Web numa aba nova e baixa a foto e a planilha preenchida para arrastar no e-mail (o link do
-  Outlook na Web não leva anexo; anexar sozinho exigiria app no Microsoft Graph, a liberar pela TI).
+  Outlook na Web não leva anexo; anexar sozinho exigiria app no Microsoft Graph, a liberar pela TI). Conferir se `URL_SITE` na
+  Vercel ainda aponta para o endereço antigo do Streamlit (afeta o endereço do QR da UBM).
   O corpo agora é descritivo (material, aplicação com dados do IH08, observação, solicitação com link); conferir num envio real.
 - **06/12/2026:** saíram as abas Planta 3D e Indicadores SIM (MP); Requisições virou sub-aba de Custos. Conferir em Usuários
   quem tinha só "Requisições" na lista (precisa da aba Custos para continuar vendo).

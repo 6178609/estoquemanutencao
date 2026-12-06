@@ -199,13 +199,20 @@ export function mailto(d: Destinatarios, e: DadosEmail): string {
 /** Outlook na Web (pedido do usuário, 06/12/2026: abrir sempre pelo navegador): tela de novo e-mail já preenchida. */
 export const OUTLOOK_WEB = "https://outlook.office.com/mail/deeplink/compose";
 /** O link do navegador aceita bem mais que o mailto:; acima disso vai o texto compacto. */
-export const MAX_OUTLOOK_WEB = 7000;
+export const MAX_OUTLOOK_WEB = 12000;
 
-/** Link do Outlook na Web com Para, Cc, assunto e o texto (os anexos o PCM arrasta: o site baixa a foto e a planilha). */
+/**
+ * Link do Outlook na Web. Vai o e-mail inteiro como `mailtouri` (o mesmo formato que o Outlook na Web usa quando é o
+ * programa de e-mail padrão do navegador): os parâmetros soltos `to`/`subject`/`body` não levam o Cc. Os anexos o PCM
+ * arrasta (o site baixa a foto e a planilha); o link não leva arquivo.
+ */
 export function outlookWeb(d: Destinatarios, e: DadosEmail): string {
-  const montar = (corpo: string) => `${OUTLOOK_WEB}?${[
-    `to=${encodeURIComponent(d.para.join(","))}`, ...(d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
-    `subject=${encodeURIComponent(e.assunto)}`, `body=${encodeURIComponent(corpo)}`].join("&")}`;
+  const montar = (corpo: string) => {
+    const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
+      `body=${encodeURIComponent(corpo)}`];
+    const uri = `mailto:${d.para.map(encodeURIComponent).join(",")}?${q.join("&")}`;
+    return `${OUTLOOK_WEB}?mailtouri=${encodeURIComponent(uri)}`;
+  };
   const completo = montar(e.texto);
   return completo.length <= MAX_OUTLOOK_WEB ? completo : montar(e.compacto);
 }

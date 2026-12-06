@@ -51,12 +51,13 @@
   enquanto o primeiro espera; a aprovação confere de novo (`jaTemUsuario` em `web/lib/auth/solicitacoes.ts`).
 - **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
   rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
-  (`outlook.office.com/mail/deeplink/compose`, pedido do usuário, 06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
+  (`outlook.office.com/mail/deeplink/compose?mailtouri=<mailto completo>`: os parâmetros soltos não levam o Cc; pedido do usuário,
+  06/12/2026; `outlookWeb` em `email.ts`; o link do pedido no texto usa a origem da requisição, não `URL_SITE`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
   INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
   centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta quando o
   link passa do limite. O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha
   "Solicitação de Inclusão" preenchida (`?xlsx=<pedido>`, só PCM; `lib/cadastroMaterial/planilha.ts`, mesmas colunas do modelo do
-  almoxarifado, Código … Data) para o PCM arrastar (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
+  almoxarifado, Código … Data) antes de abrir a aba, para o PCM arrastar, e o cartão tem "Baixar foto"/"Baixar planilha" (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
   dois anexos). O pedido tem os campos opcionais da planilha (UMB, quantidade, valor unitário, ponto de reabastecimento, retirada,
   fornecedor, vida útil, classificação, status, origem, previsão, % participação; `DadosPlanilha` em `regras.ts`, número aceita
   "1.368,52"); depois "Marcar como enviado"

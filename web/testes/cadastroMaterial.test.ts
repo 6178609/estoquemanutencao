@@ -388,11 +388,14 @@ describe("cadastro de material: e-mail (puro)", () => {
     // Outlook na Web: Para, Cc, assunto e o texto completo
     const w = new URL(E.outlookWeb(real, completo));
     expect(`${w.origin}${w.pathname}`).toBe(E.OUTLOOK_WEB);
-    expect(w.searchParams.get("to")).toBe(real.para.join(","));
-    expect(w.searchParams.get("cc")).toBe(real.cc.join(","));
-    expect(w.searchParams.get("subject")).toBe(completo.assunto);
-    expect(w.searchParams.get("body")).toBe(completo.texto);
-    expect(new URL(E.outlookWeb({ ...D, cc: [] }, completo)).searchParams.has("cc")).toBe(false);
+    // o e-mail inteiro vai como mailtouri (os parâmetros soltos do Outlook na Web não levam o Cc)
+    const mu = new URL(w.searchParams.get("mailtouri")!);
+    expect(mu.protocol).toBe("mailto:");
+    expect(decodeURIComponent(mu.pathname)).toBe(real.para.join(","));
+    expect(mu.searchParams.get("cc")).toBe(real.cc.join(","));
+    expect(mu.searchParams.get("subject")).toBe(completo.assunto);
+    expect(mu.searchParams.get("body")).toBe(completo.texto);
+    expect(new URL(new URL(E.outlookWeb({ ...D, cc: [] }, completo)).searchParams.get("mailtouri")!).searchParams.has("cc")).toBe(false);
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
     const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
     const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };

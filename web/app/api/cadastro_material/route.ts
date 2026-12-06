@@ -9,7 +9,6 @@ import { catalogo } from "@/lib/dados/bases";
 import { LIMITE_DOCUMENTO } from "@/lib/dados/documentos";
 import { FonteErro } from "@/lib/dados/fonte";
 import { podeEnviar } from "@/lib/dados/fotos";
-import { siteDe } from "@/lib/ubm/qr";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,7 +44,7 @@ export async function GET(req: NextRequest) {
       const ped = (await cad.lerPedidos(true)).find((x) => x.id === emlDe);
       const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];
       const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
-      const r = await cad.emailDoPedido(cad.papelDe(u, true), emlDe, u.nome || u.login, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined, siteDe(req.nextUrl.origin));
+      const r = await cad.emailDoPedido(cad.papelDe(u, true), emlDe, u.nome || u.login, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined, req.nextUrl.origin);
       registrar(u.login, "exportacao", "cadastro_material.eml", { pedido: emlDe });
       return new NextResponse(r.eml, { headers: { "Content-Type": "message/rfc822",
         "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",

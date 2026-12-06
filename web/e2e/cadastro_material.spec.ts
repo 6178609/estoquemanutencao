@@ -46,12 +46,17 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   const [aba] = await Promise.all([page.waitForEvent("popup"), cartao.getByRole("button", { name: "Abrir e-mail no Outlook" }).click()]);
   const web = new URL(aba.url());
   expect(`${web.origin}${web.pathname}`).toBe("https://outlook.office.com/mail/deeplink/compose");
-  expect(web.searchParams.get("to")).toBe("almoxarifado@exemplo.invalid");
-  expect(web.searchParams.get("subject")).toContain("SAP 9999901");
-  expect(web.searchParams.get("body")).toContain("1. MATERIAL");
-  expect(web.searchParams.get("body")).toContain("planilha de solicitação de inclusão");
+  const uri = new URL(web.searchParams.get("mailtouri")!);
+  expect(decodeURIComponent(uri.pathname)).toBe("almoxarifado@exemplo.invalid");
+  expect(uri.searchParams.get("cc")).toBe("pcm@exemplo.invalid");
+  expect(uri.searchParams.get("subject")).toContain("SAP 9999901");
+  expect(uri.searchParams.get("body")).toContain("1. MATERIAL");
+  expect(uri.searchParams.get("body")).toContain("planilha de solicitação de inclusão");
+  // o link do pedido usa o endereço por onde o site foi aberto
+  expect(uri.searchParams.get("body")).toContain(`${new URL(page.url()).origin}/cadastro_material?q=9999901`);
   await aba.close();
-  await expect(cartao.getByText(/Anexos baixados/)).toBeVisible();
+  await expect(cartao.getByText(/os anexos foram baixados/)).toBeVisible();
+  await expect(cartao.getByRole("link", { name: "Baixar planilha" })).toBeVisible();
   await expect.poll(() => [...baixados].sort()).toEqual(["Foto_material_SAP_9999901.png", "Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"]);
   await expect(cartao.getByRole("link", { name: "abrir no programa de e-mail do PC" })).toHaveAttribute("href", /^mailto:/);
 
