@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, LoaderCircle, Mail, Pencil, Plus, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
+import { Check, Download, LoaderCircle, Mail, Pencil, Plus, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
@@ -196,11 +196,11 @@ function baixar(url: string, nome: string) {
  * os anexos (foto e planilha preenchida): o link do Outlook na Web não leva anexo, a pessoa arrasta os arquivos baixados.
  */
 function abrirNoOutlook(email: LinksEmail): boolean {
+  // os downloads vêm antes da aba nova: com a página ainda em foco o navegador mostra o aviso de "vários downloads"
+  if (email.foto) baixar(email.foto, email.fotoArquivo);
+  baixar(email.planilha, email.planilhaArquivo);
   const aba = window.open(email.web, "_blank");
   if (aba) aba.opener = null;
-  if (email.foto) baixar(email.foto, email.fotoArquivo);
-  // o segundo download logo depois do primeiro: o Chrome pode perguntar uma vez se permite vários downloads
-  setTimeout(() => baixar(email.planilha, email.planilhaArquivo), email.foto ? 400 : 0);
   return !!aba;
 }
 
@@ -253,6 +253,18 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
             <Mail className="size-3.5" /> Abrir e-mail no Outlook
           </button>
         )}
+        {pode.email && email && (
+          <>
+            {email.foto && (
+              <a href={email.foto} download={email.fotoArquivo} className={BOTAO_LINHA} title="Anexo do e-mail: a foto do material">
+                <Download className="size-3.5" /> Baixar foto
+              </a>
+            )}
+            <a href={email.planilha} download={email.planilhaArquivo} className={BOTAO_LINHA} title="Anexo do e-mail: a planilha de inclusão preenchida">
+              <Download className="size-3.5" /> Baixar planilha
+            </a>
+          </>
+        )}
         {pode.enviar && (
           <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "enviar" })} className={BOTAO_LINHA}>
             <Check className="size-3.5" /> Marcar como enviado
@@ -284,9 +296,10 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
           {abriu.abriu
             ? <>O Outlook na Web abriu o e-mail numa aba nova. </>
             : <>O navegador bloqueou a aba nova: <a href={email.web} target="_blank" rel="noopener noreferrer" className="font-medium text-acao underline-offset-2 hover:underline">abrir o e-mail no Outlook na Web</a>. </>}
-          <b>Anexos baixados</b> ({email.foto ? <><a href={email.foto} download={email.fotoArquivo} className="font-medium text-acao underline-offset-2 hover:underline">foto</a> e </> : null}
+          O navegador não deixa um site anexar arquivos no Outlook, então <b>os anexos foram baixados</b>
+          ({email.foto ? <><a href={email.foto} download={email.fotoArquivo} className="font-medium text-acao underline-offset-2 hover:underline">foto</a> e </> : null}
           <a href={email.planilha} download={email.planilhaArquivo} className="font-medium text-acao underline-offset-2 hover:underline">planilha preenchida</a>):
-          arraste os arquivos da barra de downloads para o e-mail. 
+          arraste-os da barra de downloads para o e-mail (ou, no Outlook, “Anexar” → pasta Downloads).
           Depois de enviar, clique em “Marcar como enviado”.
           {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a> (anexe os mesmos arquivos)
           {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.

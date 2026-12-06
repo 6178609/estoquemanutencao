@@ -19,12 +19,17 @@ export function siteDe(origem: string): string {
   return origem.replace(/\/+$/, "");
 }
 
-/** O endereço do site numa página (a origem vem dos cabeçalhos da requisição). */
-export async function enderecoSite(): Promise<string> {
+/** A origem da requisição (o endereço por onde a pessoa abriu o site), pelos cabeçalhos. */
+export async function origemRequisicao(): Promise<string> {
   const h = await headers();
   const host = (h.get("x-forwarded-host") || h.get("host") || "localhost").split(",")[0].trim();
   const proto = (h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https")).split(",")[0].trim();
-  return siteDe(`${proto === "http" ? "http" : "https"}://${host.replace(/[^\w.:\-[\]]/g, "")}`);
+  return `${proto === "http" ? "http" : "https"}://${host.replace(/[^\w.:\-[\]]/g, "")}`;
+}
+
+/** O endereço do site numa página (variáveis, o fixo na Vercel ou a origem da requisição). */
+export async function enderecoSite(): Promise<string> {
+  return siteDe(await origemRequisicao());
 }
 
 /**

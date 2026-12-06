@@ -10,7 +10,7 @@ import { arquivoPlanilha } from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
-import { enderecoSite } from "@/lib/ubm/qr";
+import { origemRequisicao } from "@/lib/ubm/qr";
 
 import { Controles } from "../planos/_comum/Controles";
 import { um, type Params } from "../planos/_comum/params";
@@ -69,8 +69,9 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const planilha = `/api/cadastro_material?${new URLSearchParams({ planilha: "1", situacao, mes, q })}`;
   const esperando = papel.pcm;
   const remetente = u.nome || u.login;
-  // ficha do IH08 e endereço do site só para quem monta o e-mail (o PCM)
-  const [fichas, site] = papel.pcm ? await Promise.all([fichasAtivos(), enderecoSite()]) : [new Map<string, FichaAtivo>(), ""];
+  // ficha do IH08 e endereço do site só para quem monta o e-mail (o PCM); o link do pedido usa o endereço por onde o PCM
+  // abriu o site (a variável URL_SITE pode apontar para um endereço antigo)
+  const [fichas, site] = papel.pcm ? await Promise.all([fichasAtivos(), origemRequisicao()]) : [new Map<string, FichaAtivo>(), ""];
 
   return (
     <Pagina>
