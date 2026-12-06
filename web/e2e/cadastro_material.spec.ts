@@ -23,11 +23,20 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await form.getByLabel("Número SAP").fill("9999901");
   await expect(form.getByText(/Código não encontrado no catálogo|Catálogo:/)).toBeVisible();
   await form.getByLabel("Equipamento").fill("PRENSA-01");
-  await form.getByText(/Dados da planilha de inclusão/).click();
-  await form.getByLabel("Unidade (UMB)").fill("par");
-  await form.getByLabel("Quantidade (RC)").fill("10");
-  await form.getByLabel("Valor unitário (R$)").fill("1.368,52");
-  await form.getByLabel("Origem").selectOption("Nacional");
+  // as colunas do Excel (todas opcionais)
+  await form.getByLabel("umb").fill("par");
+  await form.getByLabel("Condição", { exact: true }).selectOption("Item Novo");
+  await form.getByLabel("Vida útil").fill("12 meses");
+  await form.getByLabel("Previsão de consumo?").selectOption("S");
+  await form.getByLabel("Classificação").selectOption("Mecânico");
+  await form.getByLabel("Condição (origem)").selectOption("Nacional");
+  await form.getByLabel("Status").selectOption("Estratégico");
+  await form.getByLabel("Ponto Reabastecimento").fill("1");
+  await form.getByLabel("RC (quantidade)").fill("10");
+  await form.getByLabel("Retirada imediata após recebimento").fill("0");
+  await form.getByLabel("Valor Unitário (R$)").fill("1.368,52");
+  await form.getByLabel("% Participação").fill("100");
+  await form.getByLabel("Fornecedor").fill("Fornecedor Fictício");
   await form.getByLabel(/Foto do material/).setInputFiles(foto("pedido.png"));
   await form.getByRole("button", { name: "Lançar pedido" }).click();
   await expect(page.getByText("Pedido lançado.")).toBeVisible();
@@ -37,7 +46,7 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await expect(cartao.getByText("Aguardando envio", { exact: true })).toBeVisible();
   await expect(cartao.getByRole("img", { name: descricao }).first()).toBeVisible();
 
-  await expect(cartao.getByText("Planilha de inclusão: 4 de 12 campos preenchidos")).toBeVisible();
+  await expect(cartao.getByText(/Planilha de inclusão: 20 de 21 colunas preenchidas · faltam: RC \(nº\)/)).toBeVisible();
 
   // PCM abre o e-mail: o Outlook na Web abre numa aba nova (destinatários, assunto e texto) e os anexos são baixados
   await page.context().route("https://outlook.office.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Outlook</title>" }));
@@ -65,7 +74,7 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   const bytes = Buffer.concat((await (await xlsx.createReadStream()).toArray()) as Buffer[]);
   const { unzipSync, strFromU8 } = await import("fflate");
   const aba1 = strFromU8(unzipSync(new Uint8Array(bytes))["xl/worksheets/sheet1.xml"]);
-  for (const t of ["PAR", "Nacional", "<v>1368.52</v>", "<v>13685.2</v>", "PRENSA-01"]) expect(aba1).toContain(t);
+  for (const t of ["PAR", "Item Novo", "12 meses", "Mecânico", "Nacional", "Estratégico", "Fornecedor Fictício", "<v>1368.52</v>", "<v>13685.2</v>", "PRENSA-01"]) expect(aba1).toContain(t);
 
   // opção de reserva: o .eml já com a foto em anexo
   const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com a foto/ }).click()]);

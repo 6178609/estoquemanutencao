@@ -30,10 +30,15 @@ export function linhaPlanilha(p: Pedido, o: { catalogo?: string; solicitante: st
   const vezes = (q: number | null) => (q != null && d.valorUnitario != null ? centavos(q * d.valorUnitario) : null);
   const equipamento = p.equipamento.nome ? `${p.equipamento.tag} – ${p.equipamento.nome}` : p.equipamento.tag;
   return [
-    sap, (o.catalogo || p.descricao).toUpperCase(), d.um.toUpperCase(), "", d.vidaUtil, d.previsao, d.classificacao, d.origem, d.status,
+    sap, (o.catalogo || p.descricao).toUpperCase(), d.um.toUpperCase(), d.condicao, d.vidaUtil, d.previsao, d.classificacao, d.origem, d.status,
     d.ponto, d.quantidade, d.retirada, vezes(d.retirada), d.valorUnitario, vezes(d.quantidade),
-    equipamento, d.fornecedor, d.participacao != null ? `${d.participacao.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%` : "", o.solicitante, "", dataBr(p.criadoEm),
+    equipamento, d.fornecedor, d.participacao != null ? `${d.participacao.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}%` : "", o.solicitante, d.rc, dataBr(p.criadoEm),
   ];
+}
+
+/** As colunas do modelo que ainda ficam vazias com os dados do pedido (nome do cabeçalho; "RC" da coluna U = "RC (nº)"). */
+export function colunasVazias(p: Pedido, o: { catalogo?: string; solicitante: string }): string[] {
+  return linhaPlanilha(p, o).flatMap((v, i) => (v === "" || v == null ? [i === 19 ? "RC (nº)" : COLUNAS_PLANILHA[i].trim()] : []));
 }
 
 /** O arquivo .xlsx do pedido. */
