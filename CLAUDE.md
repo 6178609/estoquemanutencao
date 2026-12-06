@@ -91,6 +91,9 @@
 - Melhorias sobre o original: preenche a ordem pela IW38, traz a equipe da Gestão de HH, alertas de sobrecarga (programado
   acima do disponível, fim de semana, férias/folga), status "Concluída" e aderência, HH por tipo de ordem, histórico de
   reprogramação, Excel (modelo, importar até 500 linhas, exportar) e backup no formato do sistema antigo (para migrar).
+- **Técnicos num padrão único (pedido do usuário, 06/12/2026):** a equipe aparece só com as iniciais no círculo verde da marca
+  (`Avatar` em `app/(app)/agenda_hh/comum.tsx`, também na imagem da Cobertura); as fotos enviadas (selfies de todo tipo) saíram da tela
+  e do formulário, mas continuam guardadas no cadastro e no backup.
 - Turnos da programação: 1º, Administrativo e 2º (pedido do usuário, 19/11/2026); no calendário o Administrativo fica numa
   faixa entre o 1º e o 2º turno (metade em cada); a planilha aceita "ADM", "1", "2o turno" etc. (`turnoDaCelula`).
 

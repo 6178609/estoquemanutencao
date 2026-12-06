@@ -4,15 +4,17 @@ import clsx from "clsx";
 
 import { FOTO_LADO, FOTO_QUALIDADE, iniciais } from "@/lib/agendaHh/regras";
 
-/** Foto do técnico (data URL guardada no cadastro) ou as iniciais. */
-export function Avatar({ nome, foto, tamanho = 44, className }: { nome: string; foto?: string; tamanho?: number; className?: string }) {
+/**
+ * Identificação do técnico num padrão único (pedido do usuário, 06/12/2026: as fotos enviadas eram de todo tipo): as iniciais no
+ * círculo verde da marca, para toda a equipe, na tela e na imagem exportada. Fotos antigas continuam no cadastro, sem aparecer.
+ */
+export function Avatar({ nome, tamanho = 44, className }: { nome: string; tamanho?: number; className?: string }) {
   return (
-    <span className={clsx("grid shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--selo-info-fundo)] font-display font-semibold text-[var(--selo-info-texto)]", className)}
-      style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.36) }}>
-      {foto
-        // eslint-disable-next-line @next/next/no-img-element -- data URL pequena guardada no cadastro
-        ? <img src={foto} alt={`Foto de ${nome}`} className="size-full object-cover" />
-        : <span aria-hidden>{iniciais(nome)}</span>}
+    // decorativo: o nome já vem escrito ao lado em toda tela
+    <span aria-hidden
+      className={clsx("grid shrink-0 select-none place-items-center rounded-full bg-[var(--tinta)] font-display font-semibold tracking-wide text-[var(--tinta-texto)] ring-2 ring-[var(--superficie,#fff)]", className)}
+      style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.38) }}>
+      {iniciais(nome)}
     </span>
   );
 }

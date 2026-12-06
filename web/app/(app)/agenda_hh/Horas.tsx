@@ -13,7 +13,7 @@ import { BOTAO_PERIGO, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Kpi, Selo } from "@/com
 import * as R from "@/lib/agendaHh/regras";
 
 import { excluirTecnico, salvarTecnico, trazerDaEquipe } from "./acoes";
-import { Avatar, CONTROLE, Filtro, reduzirImagem } from "./comum";
+import { Avatar, CONTROLE, Filtro } from "./comum";
 
 type Modo = R.ModoPeriodo;
 const MODOS: { valor: Modo; rotulo: string }[] = [
@@ -171,7 +171,7 @@ function CartaoTecnico({ t, periodo, edita, aoEditar }: { t: R.Tecnico; periodo:
   return (
     <li className="flex flex-col gap-4 rounded-cartao border border-borda bg-superficie p-4">
       <div className="flex items-start gap-3">
-        <Avatar nome={t.nome} foto={t.foto} />
+        <Avatar nome={t.nome} />
         <div className="min-w-0 flex-1">
           <h4 className="truncate font-display text-[15.5px] font-medium" title={t.nome}>{t.nome}</h4>
           <p className="text-[12.5px] leading-snug text-texto-3">NP {t.np || "Não informado"} • {t.centro} • {t.turno} • {t.area || "Não informado"}</p>
@@ -222,29 +222,16 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
   const [ocupado, iniciar] = useTransition();
   const mudar = (k: keyof Rascunho) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: e.target.value });
 
-  async function escolherFoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const arq = e.target.files?.[0];
-    e.target.value = "";
-    if (!arq) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(arq.type)) { setErro("Selecione uma imagem JPG, PNG ou WebP."); return; }
-    if (arq.size > 8 * 1024 * 1024) { setErro("A imagem deve ter no máximo 8 MB."); return; }
-    try {
-      const url = await reduzirImagem(arq);
-      if (url.length > R.LIMITE_FOTO) throw new Error();
-      setErro("");
-      setD((x) => ({ ...x, foto: url }));
-    } catch {
-      setErro("Não foi possível processar essa imagem. Escolha uma foto menor.");
-    }
-  }
-
   function salvar(e: React.FormEvent) {
     e.preventDefault();
-    const v = R.validarTecnico(d);
+    // a foto não aparece mais (padrão único): uma foto antiga que hoje seria recusada é descartada em vez de travar a edição
+    let enviar = d;
+    let v = R.validarTecnico(enviar);
+    if (!v.ok && v.erros.foto) { enviar = { ...d, foto: "" }; v = R.validarTecnico(enviar); }
     if (!v.ok) { setErros(v.erros); setErro("Confira os campos destacados."); return; }
     setErros({});
     iniciar(async () => {
-      const r = await salvarTecnico(d, tecnico?.id);
+      const r = await salvarTecnico(enviar, tecnico?.id);
       if (r.ok) aoSalvar(r.msg);
       else { setErros(r.erros ?? {}); setErro(r.erro); }
     });
@@ -261,15 +248,8 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
     <Gaveta aberta={aberto} aoFechar={aoFechar} titulo={tecnico ? "Editar técnico" : "Cadastrar técnico"} subtitulo="Equipe PCM">
       <form onSubmit={salvar} noValidate className="space-y-4" aria-label={tecnico ? "Editar técnico" : "Cadastrar técnico"}>
         <div className="flex items-center gap-4">
-          <Avatar nome={d.nome} foto={d.foto} tamanho={72} />
-          <div className="space-y-1">
-            <label className={clsx(BOTAO_SECUNDARIO, "cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--foco)]")}>
-              Escolher foto
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={escolherFoto} />
-            </label>
-            {d.foto && <button type="button" className="block text-[12.5px] text-texto-3 underline" onClick={() => setD({ ...d, foto: "" })}>Remover foto</button>}
-            <p className="text-[12px] text-texto-3">JPG, PNG ou WebP. A imagem é reduzida automaticamente.</p>
-          </div>
+          <Avatar nome={d.nome} tamanho={64} />
+          <p className="text-[12.5px] text-texto-3">A equipe aparece com as iniciais, no mesmo padrão para todos.</p>
         </div>
         <Campo rotulo="Nome completo *" name="nome" value={d.nome} onChange={mudar("nome")} maxLength={80} erro={erros.nome} placeholder="Ex.: Nome Sobrenome" />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -288,7 +268,6 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
           <Campo rotulo="Início" name="feriasInicio" type="date" value={d.feriasInicio} onChange={mudar("feriasInicio")} />
           <Campo rotulo="Fim" name="feriasFim" type="date" value={d.feriasFim} onChange={mudar("feriasFim")} erro={erros.feriasFim} />
         </fieldset>
-        {erros.foto && <Mensagem>{erros.foto}</Mensagem>}
         {erro && <Mensagem>{erro}</Mensagem>}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           {tecnico ? <button type="button" className={BOTAO_PERIGO} onClick={excluir} disabled={ocupado}>Excluir</button> : <span />}
