@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import * as E from "@/lib/cadastroMaterial/email";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import * as P from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 
@@ -447,5 +447,36 @@ describe("cadastro de material: planilha de inclusão", () => {
     expect(aba).toContain("<v>13685.2</v>");
     expect(aba).toContain("ROLAMENTO DE TESTE"); // sem catálogo, a descrição do pedido
     expect(P.arquivoPlanilha(p)).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsx");
+  });
+
+  it("preenche o modelo original: só a linha 8 da aba, com os estilos e o resto intacto", () => {
+    // modelo fictício com a mesma estrutura do original (aba de dados antes, cabeçalho na 7, linha de exemplo na 8)
+    const ws = (corpo: string) => `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${corpo}</sheetData></worksheet>`;
+    const modelo = zipSync({
+      "[Content_Types].xml": strToU8("<Types/>"),
+      "xl/workbook.xml": strToU8('<workbook xmlns:r="r"><sheets><sheet name="BD" sheetId="2" r:id="rId2"/><sheet name="Solicitação de Inclusão" sheetId="1" r:id="rId3"/></sheets><calcPr calcId="191028"/></workbook>'),
+      "xl/_rels/workbook.xml.rels": strToU8('<Relationships><Relationship Id="rId2" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Target="worksheets/sheet3.xml"/></Relationships>'),
+      "xl/worksheets/sheet2.xml": strToU8(ws('<row r="1"><c r="A1"><v>1</v></c></row>')),
+      "xl/worksheets/sheet3.xml": strToU8(ws('<row r="7"><c r="B7" s="23" t="s"><v>14</v></c></row><row r="8" spans="1:29" ht="15.75"><c r="B8" s="5"><v>1</v></c><c r="C8" s="5" t="s"><v>9</v></c><c r="P8" s="7"><f>O8*L8</f><v>0</v></c><c r="S8" s="8"><v>1</v></c><c r="V8" s="45"/></row>')),
+    });
+    const planilha = { ...R.PLANILHA_VAZIA, um: "pc", quantidade: 10, valorUnitario: 12.5, fornecedor: "Fornecedor & Cia <fictício> R$& $' $$", participacao: 50 };
+    const p = ped({ planilha, criadoEm: "2026-12-06T02:00:00Z" });
+    const arq = unzipSync(P.preencherModelo(modelo, p, { solicitante: "Fulano Fictício" }));
+    const aba = strFromU8(arq["xl/worksheets/sheet3.xml"]);
+    expect(aba).toContain('<row r="7"><c r="B7" s="23" t="s"><v>14</v></c></row>');
+    expect(aba).toContain('<row r="8" spans="1:29" ht="15.75"><c r="B8" s="5"><v>123456</v></c>');
+    expect(aba).toContain('<c r="C8" s="5" t="inlineStr"><is><t xml:space="preserve">ROLAMENTO DE TESTE</t></is></c>');
+    expect(aba).toContain('<c r="P8" s="7"><f>O8*L8</f><v>125</v></c>');
+    expect(aba).toContain('<c r="S8" s="8"><v>0.5</v></c>'); // 50% no formato 0,0% do modelo
+    expect(aba).toContain('<c r="V8" s="45"><v>46361</v></c>'); // 05/12/2026 em Brasília
+    expect(aba).toContain("Fornecedor &amp; Cia &lt;fictício&gt; R$&amp; $' $$</t>");
+    expect(aba).not.toContain("<v>9</v>");
+    expect(strFromU8(arq["xl/worksheets/sheet2.xml"])).toContain('<c r="A1"><v>1</v></c>');
+    expect(strFromU8(arq["xl/workbook.xml"])).toContain('<calcPr calcId="191028" fullCalcOnLoad="1"/>');
+    expect(Object.keys(arq)[0]).toBe("[Content_Types].xml");
+    expect(P.arquivoModelo(p)).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsm");
+    expect(P.serialExcel("2026-01-01T12:00:00Z")).toBe(46023);
+    // arquivo que não é o modelo: erro (o site cai na planilha simples)
+    expect(() => P.preencherModelo(zipSync({ "xl/workbook.xml": strToU8("<workbook/>") }), p, { solicitante: "x" })).toThrow(/aba/);
   });
 });
