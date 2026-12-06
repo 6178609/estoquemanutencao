@@ -182,7 +182,7 @@ export function Comparativo({ tecnicos, programacoes, hoje }: { tecnicos: Tecnic
                     <tr key={l.tecnico.id} className={clsx(nivel === "sobrecarga" && "bg-[color-mix(in_srgb,var(--selo-critico-fundo)_60%,transparent)]")}>
                       <td className="px-3 py-2">
                         <div className="flex items-center gap-2.5">
-                          <Avatar nome={l.tecnico.nome} tamanho={36} />
+                          <Avatar nome={l.tecnico.nome} foto={l.tecnico.foto} tamanho={36} />
                           <div className="min-w-0">
                             <div className="font-semibold text-texto">{l.tecnico.nome}</div>
                             <SelosLinha nivel={nivel} dias={dias} />
@@ -210,7 +210,7 @@ export function Comparativo({ tecnicos, programacoes, hoje }: { tecnicos: Tecnic
               return (
                 <li key={l.tecnico.id} className={clsx("p-4", nivel === "sobrecarga" && "bg-[color-mix(in_srgb,var(--selo-critico-fundo)_60%,transparent)]")}>
                   <div className="flex items-center gap-2.5">
-                    <Avatar nome={l.tecnico.nome} tamanho={36} />
+                    <Avatar nome={l.tecnico.nome} foto={l.tecnico.foto} tamanho={36} />
                     <div className="min-w-0">
                       <div className="break-words font-semibold text-texto">{l.tecnico.nome}</div>
                       <div className="text-[12px] text-texto-3">NP {l.tecnico.np || "não informado"} · {l.tecnico.centro} · {l.tecnico.turno}</div>
