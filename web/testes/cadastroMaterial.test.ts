@@ -449,6 +449,23 @@ describe("cadastro de material: planilha de inclusão", () => {
     expect(P.arquivoPlanilha(p)).toBe("Solicitacao_Inclusao_Almoxarifado_SAP_123456.xlsx");
   });
 
+  it("todas as 21 colunas: Condição (E) e RC nº (U) e o que ainda falta", () => {
+    const vazio = ped({});
+    expect(P.colunasVazias(vazio, { solicitante: "Fulano Fictício" })).toEqual(["umb", "Condição", "Vida utíl", "Previsão de consumo ?",
+      "Classificação", "Condição", "Status", "Ponto Reabastecimento", "RC", "Retirada imediata após recebimento", "Valor da Retirada",
+      "Valor Unitario", "Valor Total", "Fornecedor", "% Participação", "RC (nº)"]);
+    const cheio = ped({ planilha: { um: "un", quantidade: 2, ponto: 1, retirada: 0, valorUnitario: 10, fornecedor: "Fornecedor Fictício",
+      classificacao: "Mecânico", origem: "Importado", status: "Comum", previsao: "N", vidaUtil: "6 meses", participacao: 100,
+      condicao: "Item Novo", rc: "0012345678" } });
+    const l = P.linhaPlanilha(cheio, { solicitante: "Fulano Fictício" });
+    expect(l[3]).toBe("Item Novo");
+    expect(l[19]).toBe("0012345678");
+    expect(P.colunasVazias(cheio, { solicitante: "Fulano Fictício" })).toEqual([]);
+    // gravado e lido de volta
+    expect(R.planilhaDe(JSON.parse(JSON.stringify(cheio.planilha)))).toEqual(cheio.planilha);
+    expect(R.validarPlanilha({ condicao: "Descrição Existente", rc: " 123 " })).toEqual({ dados: { ...R.PLANILHA_VAZIA, condicao: "Descrição Existente", rc: "123" } });
+  });
+
   it("preenche o modelo original: só a linha 8 da aba, com os estilos e o resto intacto", () => {
     // modelo fictício com a mesma estrutura do original (aba de dados antes, cabeçalho na 7, linha de exemplo na 8)
     const ws = (corpo: string) => `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${corpo}</sheetData></worksheet>`;

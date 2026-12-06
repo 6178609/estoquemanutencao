@@ -6,7 +6,7 @@ import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
 import { arquivoFoto, fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos, temModelo } from "@/lib/cadastroMaterial/dados";
 import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
-import { arquivoModelo, arquivoPlanilha } from "@/lib/cadastroMaterial/planilha";
+import { arquivoModelo, arquivoPlanilha, COLUNAS_PLANILHA, colunasVazias } from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
@@ -143,7 +143,7 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
   destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string; modelo: boolean }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
   const email = R.podeAbrirEmail(papel, p);
-  const preenchidos = R.CAMPOS_PLANILHA.filter((k) => p.planilha[k] != null && p.planilha[k] !== "").length;
+  const vazias = colunasVazias(p, { catalogo, solicitante: R.solicitanteDe(p) });
   const permissoes = { editar: R.podeEditar(papel, p), enviar: pode("enviar"), cancelar: pode("cancelar"), reabrir: pode("reabrir"), email };
   const links = email ? {
     eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
@@ -174,7 +174,8 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
           <div className="mt-0.5 text-[12px] text-texto-3">Lançado por {p.criadoPor} em {quando(p.criadoEm)}</div>
           {p.observacao && <div className="mt-1 break-words text-[12.5px] text-texto-2">{p.observacao}</div>}
           <div className="mt-0.5 text-[12px] text-texto-3">
-            Planilha de inclusão: {preenchidos ? `${preenchidos} de ${R.CAMPOS_PLANILHA.length} campos preenchidos` : "sem dados extras (só os do pedido)"}
+            Planilha de inclusão: {COLUNAS_PLANILHA.length - vazias.length} de {COLUNAS_PLANILHA.length} colunas preenchidas
+            {vazias.length ? <span className="text-perigo-500"> · faltam: {vazias.join(", ")}</span> : " ✓"}
           </div>
         </div>
       </div>

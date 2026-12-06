@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 
 import { Campo, ENTRADA, Mensagem } from "@/components/Campos";
 import { BOTAO_COMPACTO, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "@/components/ui";
-import { CAMPOS_PLANILHA, CLASSIFICACOES, ORIGENS, STATUS_MATERIAL } from "@/lib/cadastroMaterial/regras";
+import { CAMPOS_PLANILHA, CLASSIFICACOES, CONDICOES, ORIGENS, STATUS_MATERIAL } from "@/lib/cadastroMaterial/regras";
 import { LIMITE_DOCUMENTO } from "@/lib/limitesManual";
 
 /** Id do <datalist> dos equipamentos, desenhado uma vez na página (servidor) e usado por todos os formulários. */
@@ -63,43 +63,54 @@ export type CampoPlanilha = (typeof CAMPOS_PLANILHA)[number];
 /** `planilha` = os dados da planilha de inclusão já em texto (só para quem pode editar). */
 export interface PedidoTela { id: string; descricao: string; sap: string; tag: string; observacao: string; planilha?: Partial<Record<CampoPlanilha, string>> }
 
-/** Campos da planilha "Solicitação de Inclusão no Almoxarifado" (opcionais; vão na planilha anexada ao e-mail). */
-function CamposPlanilha({ v }: { v?: Partial<Record<CampoPlanilha, string>> }) {
-  const idClass = useId(), idStatus = useId();
-  const preenchidos = Object.values(v ?? {}).filter((x) => x?.trim()).length;
+/** Lista com as opções do modelo; um valor antigo fora da lista continua aparecendo para não se perder ao salvar. */
+function Escolha({ rotulo, name, opcoes, valor }: { rotulo: string; name: string; opcoes: readonly (string | [string, string])[]; valor?: string }) {
+  const lista = opcoes.map((o) => (typeof o === "string" ? [o, o] : o));
+  const extra = valor && !lista.some(([v]) => v === valor) ? [[valor, valor]] : [];
+  const id = useId();
   return (
-    <details className="rounded-xl border border-borda bg-superficie p-3 sm:col-span-2" open={preenchidos > 0}>
-      <summary className="cursor-pointer text-[13px] font-semibold text-texto">
-        Dados da planilha de inclusão no almoxarifado (opcional{preenchidos ? ` · ${preenchidos} preenchidos` : ""})
-      </summary>
-      <p className="mt-1 text-[12px] text-texto-3">Vão na planilha “Solicitação de Inclusão” anexada ao e-mail. Valores com vírgula (ex.: 1.368,52).</p>
-      <datalist id={idClass}>{CLASSIFICACOES.map((x) => <option key={x} value={x} />)}</datalist>
-      <datalist id={idStatus}>{STATUS_MATERIAL.map((x) => <option key={x} value={x} />)}</datalist>
+    <label className="block">
+      <span id={id} className="mb-1.5 block text-[13px] font-semibold text-texto">{rotulo}</span>
+      <select name={name} aria-labelledby={id} defaultValue={valor ?? ""} className={ENTRADA}>
+        <option value="">—</option>
+        {[...lista, ...extra].map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/**
+ * As 21 colunas da planilha "Solicitação de Inclusão" (pedido do usuário, 06/12/2026: preencher 100% do Excel), na ordem e com os
+ * nomes do modelo. Código, Descrição, Utilização Equipamento, Solicitante e Data vêm do pedido; Valor da Retirada e Valor Total
+ * são calculados; o resto é digitado aqui, tudo opcional (pedido do usuário: sem obrigatoriedade).
+ */
+function CamposPlanilha({ v }: { v?: Partial<Record<CampoPlanilha, string>> }) {
+  const num = { inputMode: "decimal" as const, maxLength: 20, autoComplete: "off" };
+  return (
+    <fieldset className="rounded-xl border border-borda bg-superficie p-3 sm:col-span-2">
+      <legend className="px-1 text-[13px] font-semibold text-texto">Planilha de inclusão no almoxarifado (colunas do Excel)</legend>
+      <p className="text-[12px] text-texto-3">
+        Preenchidas sozinhas: Código, Descrição, Utilização Equipamento, Solicitante, Data, Valor da Retirada e Valor Total.
+        Nada aqui é obrigatório: o que ficar vazio sai em branco na planilha. Valores com vírgula (ex.: 1.368,52).
+      </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <Campo rotulo="Unidade (UMB)" name="um" maxLength={10} autoComplete="off" placeholder="UN, PC, PAR, M…" defaultValue={v?.um} />
-        <Campo rotulo="Quantidade (RC)" name="quantidade" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.quantidade} />
-        <Campo rotulo="Valor unitário (R$)" name="valorUnitario" inputMode="decimal" maxLength={20} autoComplete="off" defaultValue={v?.valorUnitario} />
-        <Campo rotulo="Ponto de reabastecimento" name="ponto" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.ponto} />
-        <Campo rotulo="Retirada imediata após receber" name="retirada" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.retirada} />
-        <Campo rotulo="% de participação" name="participacao" inputMode="decimal" maxLength={6} autoComplete="off" placeholder="100" defaultValue={v?.participacao} />
-        <Campo rotulo="Fornecedor" name="fornecedor" maxLength={120} autoComplete="off" className="sm:col-span-2" defaultValue={v?.fornecedor} />
+        <Campo rotulo="umb" name="um" maxLength={10} autoComplete="off" placeholder="UN, PC, PAR, M…" defaultValue={v?.um} />
+        <Escolha rotulo="Condição" name="condicao" opcoes={CONDICOES} valor={v?.condicao} />
         <Campo rotulo="Vida útil" name="vidaUtil" maxLength={40} autoComplete="off" placeholder="ex.: 12 meses" defaultValue={v?.vidaUtil} />
-        <Campo rotulo="Classificação" name="classificacao" list={idClass} maxLength={40} autoComplete="off" defaultValue={v?.classificacao} />
-        <Campo rotulo="Status" name="status" list={idStatus} maxLength={40} autoComplete="off" defaultValue={v?.status} />
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-texto">Origem</span>
-          <select name="origem" defaultValue={v?.origem ?? ""} className={ENTRADA}>
-            <option value="">—</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-texto">Previsão de consumo?</span>
-          <select name="previsao" defaultValue={v?.previsao ?? ""} className={ENTRADA}>
-            <option value="">—</option><option value="S">Sim (S)</option><option value="N">Não (N)</option>
-          </select>
-        </label>
+        <Escolha rotulo="Previsão de consumo?" name="previsao" opcoes={[["S", "Sim (S)"], ["N", "Não (N)"]]} valor={v?.previsao} />
+        <Escolha rotulo="Classificação" name="classificacao" opcoes={CLASSIFICACOES} valor={v?.classificacao} />
+        <Escolha rotulo="Condição (origem)" name="origem" opcoes={ORIGENS} valor={v?.origem} />
+        <Escolha rotulo="Status" name="status" opcoes={STATUS_MATERIAL} valor={v?.status} />
+        <Campo rotulo="Ponto Reabastecimento" name="ponto" {...num} defaultValue={v?.ponto} />
+        <Campo rotulo="RC (quantidade)" name="quantidade" {...num} defaultValue={v?.quantidade} />
+        <Campo rotulo="Retirada imediata após recebimento" name="retirada" {...num} placeholder="0 se não houver" defaultValue={v?.retirada} />
+        <Campo rotulo="Valor Unitário (R$)" name="valorUnitario" {...num} defaultValue={v?.valorUnitario} />
+        <Campo rotulo="% Participação" name="participacao" {...num} maxLength={6} placeholder="100" defaultValue={v?.participacao} />
+        <Campo rotulo="Fornecedor" name="fornecedor" maxLength={120} autoComplete="off" className="sm:col-span-2" defaultValue={v?.fornecedor} />
+        <Campo rotulo="RC (nº da requisição)" name="rc" maxLength={20} autoComplete="off" dica="Se ainda não houver, pode completar depois."
+          defaultValue={v?.rc} />
       </div>
-    </details>
+    </fieldset>
   );
 }
 

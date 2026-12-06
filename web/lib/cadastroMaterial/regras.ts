@@ -37,16 +37,19 @@ export interface Evento { em: string; por: string; acao: AcaoEvento; motivo?: st
 export interface DadosPlanilha {
   um: string; quantidade: number | null; ponto: number | null; retirada: number | null; valorUnitario: number | null;
   fornecedor: string; classificacao: string; origem: string; status: string; previsao: string; vidaUtil: string; participacao: number | null;
+  /** Coluna E "Condição" do modelo (Item Novo / Descrição Existente) e coluna U "RC" (nº da requisição de compra). */
+  condicao: string; rc: string;
 }
 export const PLANILHA_VAZIA: DadosPlanilha = { um: "", quantidade: null, ponto: null, retirada: null, valorUnitario: null, fornecedor: "",
-  classificacao: "", origem: "", status: "", previsao: "", vidaUtil: "", participacao: null };
-/** Sugestões dos campos de texto (a pessoa pode digitar outro valor). */
-export const CLASSIFICACOES = ["Elétrico", "Eletrônico", "Mecânico", "Pneumático", "Hidráulico", "Lubrificação", "Outros"];
-export const STATUS_MATERIAL = ["Estratégico", "Não estratégico"];
+  classificacao: "", origem: "", status: "", previsao: "", vidaUtil: "", participacao: null, condicao: "", rc: "" };
+/** As opções das listas do próprio modelo (aba BD e formatação condicional), para o Excel aceitar o valor. */
+export const CLASSIFICACOES = ["Elétrico", "Lubrificação", "Mecânico"];
+export const STATUS_MATERIAL = ["Estratégico", "Comum"];
 export const ORIGENS = ["Nacional", "Importado"];
+export const CONDICOES = ["Item Novo", "Descrição Existente"];
 /** Campos do formulário (name) de cada dado da planilha. */
 export const CAMPOS_PLANILHA = ["um", "quantidade", "ponto", "retirada", "valorUnitario", "fornecedor", "classificacao", "origem",
-  "status", "previsao", "vidaUtil", "participacao"] as const satisfies readonly (keyof DadosPlanilha)[];
+  "status", "previsao", "vidaUtil", "participacao", "condicao", "rc"] as const satisfies readonly (keyof DadosPlanilha)[];
 const NUMEROS: (keyof DadosPlanilha)[] = ["quantidade", "ponto", "retirada", "valorUnitario", "participacao"];
 
 /** Número digitado no jeito brasileiro ("1.368,52") ou com ponto decimal ("1368.52"); "" = null; inválido = NaN. */
@@ -68,7 +71,8 @@ export function planilhaDe(v: unknown): DadosPlanilha {
   const t = (x: unknown, max: number) => String(x ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, max);
   return { um: t(o.um, 10), quantidade: n(o.quantidade), ponto: n(o.ponto), retirada: n(o.retirada), valorUnitario: n(o.valorUnitario),
     fornecedor: t(o.fornecedor, 120), classificacao: t(o.classificacao, 40), origem: t(o.origem, 20), status: t(o.status, 40),
-    previsao: o.previsao === "S" || o.previsao === "N" ? o.previsao : "", vidaUtil: t(o.vidaUtil, 40), participacao: n(o.participacao) };
+    previsao: o.previsao === "S" || o.previsao === "N" ? o.previsao : "", vidaUtil: t(o.vidaUtil, 40), participacao: n(o.participacao),
+    condicao: t(o.condicao, 40), rc: t(o.rc, 20) };
 }
 
 /** Confere o que veio do formulário. */
