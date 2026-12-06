@@ -229,6 +229,9 @@
 - `principios-ux-animacao` (do projeto, pedido do usuário, 30/11/2026): os 12 princípios de animação e as leis de UX
   (Fitts, Hick, Miller, Doherty, Postel, Jakob) em regras do site, com tokens de movimento (`--dur-*`/`--ease-*` em
   `globals.css`, `lib/movimento.ts`) e checklist. **Usar sempre junto com a `ui-ux-pro-max` ao criar ou mexer em telas.**
+- `claude-code-model-router` (enviada pelo usuário, 06/12/2026; só texto, sem scripts): escolhe o menor modelo por etapa
+  (haiku/sonnet/opus, matriz em `references/routing-matrix.md`) e o contrato de delegação a subagentes. Usar ao dividir tarefas
+  ou criar subagentes; onde divergir, vale o padrão deste arquivo (conselheiro Opus, subagentes Haiku).
 - `find-skills` (Vercel, MIT): procura skills prontas no ecossistema (`npx skills find …`, skills.sh) quando o
   pedido for uma capacidade nova. Instalar só com o OK do usuário, **no projeto** (`.claude/skills/<nome>`, com a
   LICENSE), depois de ler o código: nada que acesse rede, rode comandos ou peça credenciais sem motivo claro.
