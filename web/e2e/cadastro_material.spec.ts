@@ -32,15 +32,19 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await expect(cartao.getByText("Aguardando envio", { exact: true })).toBeVisible();
   await expect(cartao.getByRole("img", { name: descricao }).first()).toBeVisible();
 
-  // PCM abre o e-mail: baixa o .eml (rascunho do Outlook com a foto em anexo)
-  const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: "Abrir e-mail no Outlook" }).click()]);
+  // PCM abre o e-mail: o Outlook abre pelo mailto: (com destinatários, assunto e texto) e a foto vai para a área de transferência
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await cartao.getByRole("button", { name: "Abrir e-mail no Outlook" }).click();
+  await expect(cartao.getByText(/foto foi copiada/)).toBeVisible();
+  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? [])).toContain("image/png");
+
+  // opção de reserva: o .eml já com a foto em anexo
+  const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com a foto/ }).click()]);
   expect(download.suggestedFilename()).toBe("pedido_material_SAP_9999901.eml");
   const eml = (await (await download.createReadStream()).toArray()).join("");
   expect(eml).toContain("X-Unsent: 1");
   expect(eml).toContain("To: almoxarifado@exemplo.invalid");
   expect(eml).toContain('filename="pedido.png"');
-  await expect(cartao.getByText(/Abra o arquivo baixado/)).toBeVisible();
-  await expect(cartao.getByRole("link", { name: "Abrir sem o anexo" })).toHaveAttribute("href", /^mailto:almoxarifado%40exemplo\.invalid\?/);
 
   // marca como enviado
   await cartao.getByRole("button", { name: "Marcar como enviado" }).click();

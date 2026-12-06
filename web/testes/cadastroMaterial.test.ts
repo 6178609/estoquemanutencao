@@ -352,7 +352,7 @@ describe("cadastro de material: e-mail (puro)", () => {
     const link = E.mailto(D, e);
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
-    expect(decodeURIComponent(link)).toContain("está no site");
+    expect(decodeURIComponent(link)).toContain("Foto do material (colada abaixo):");
     // link longo (observação grande, 40 em Cc) fica abaixo do limite
     const longo = E.montarEmail(ped({ observacao: "ção ".repeat(125), descricao: "á".repeat(200) }), D, { remetente: "P", catalogo: "é".repeat(150) });
     const muitosCc = { ...D, cc: Array.from({ length: 40 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };

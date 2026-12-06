@@ -132,6 +132,7 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente }: { p: R.P
   const permissoes = { editar: R.podeEditar(papel, p), enviar: pode("enviar"), cancelar: pode("cancelar"), reabrir: pode("reabrir"), email };
   const links = email ? {
     eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
+    foto: p.foto ? fotoUrl(p, "pedido") : "",
     mailto: mailto(destinatarios, montarEmail(p, destinatarios, { remetente, catalogo })),
     semDestinatarios: !destinatarios.para.length,
   } : undefined;
