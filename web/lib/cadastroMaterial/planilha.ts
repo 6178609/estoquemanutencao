@@ -1,4 +1,5 @@
 import { type CelulaXlsx, gerarXlsxAbas } from "../exportacao/xlsx";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { Pedido } from "./regras";
 
 /**
@@ -43,3 +44,88 @@ export function planilhaInclusao(p: Pedido, o: { catalogo?: string; solicitante:
 
 /** Nome do arquivo anexado. */
 export const arquivoPlanilha = (p: Pick<Pedido, "sap">) => `Solicitacao_Inclusao_Almoxarifado_SAP_${p.sap.replace(/\D/g, "")}.xlsx`;
+
+/**
+ * Modelo original do almoxarifado (pedido do usuário, 06/12/2026: "seguir com mesma planilha original"). O .xlsm fica só no
+ * repositório de dados (tem a aba BD com dados da empresa) em MODELO_PLANILHA; o site copia o arquivo inteiro e troca só a
+ * linha 8 da aba "Solicitação de Inclusão" (Código … Data), com os estilos da própria linha, e pede ao Excel que recalcule ao
+ * abrir (totais da linha 6 e Valor Total = O8*L8). Sem o modelo, fica a planilha simples acima (.xlsx).
+ */
+export const MODELO_PLANILHA = "app/modelos/solicitacao_inclusao_almoxarifado.xlsm";
+export const TIPO_XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12";
+const LINHA_MODELO = 8;
+const COLUNAS_MODELO = ["B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V"] as const;
+
+const escXml = (s: string) =>
+  s.replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Data de Brasília do ISO em número de série do Excel (1 = 01/01/1900). */
+export function serialExcel(iso: string): number | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const [a, m, dia] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d).split("-").map(Number);
+  return Date.UTC(a, m - 1, dia) / 86_400_000 + 25_569;
+}
+
+/** O caminho (dentro do zip) da aba pelo nome, lendo workbook.xml e as relações. */
+function caminhoDaAba(arq: Record<string, Uint8Array>, nome: string): string | null {
+  const txt = (k: string) => (arq[k] ? strFromU8(arq[k]) : "");
+  const wb = txt("xl/workbook.xml");
+  const des = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const aba = [...wb.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0])
+    .find((t) => des(/\bname="([^"]*)"/.exec(t)?.[1] ?? "") === nome);
+  const rid = aba && /\br:id="([^"]+)"/.exec(aba)?.[1];
+  if (!rid) return null;
+  const rel = [...txt("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0])
+    .find((t) => /\bId="([^"]+)"/.exec(t)?.[1] === rid);
+  const alvo = rel && /\bTarget="([^"]+)"/.exec(rel)?.[1];
+  if (!alvo) return null;
+  return alvo.startsWith("/") ? alvo.slice(1) : `xl/${alvo}`;
+}
+
+/** O modelo original com a linha do pedido; lança erro se o arquivo não tiver a aba ou a linha do modelo. */
+export function preencherModelo(modelo: Uint8Array, p: Pedido, o: { catalogo?: string; solicitante: string }): Uint8Array {
+  const arq = unzipSync(modelo);
+  const aba = caminhoDaAba(arq, ABA_PLANILHA);
+  if (!aba || !arq[aba]) throw new Error("O modelo não tem a aba \"Solicitação de Inclusão\".");
+  let xml = strFromU8(arq[aba]);
+  const re = new RegExp(`<row\\b[^>]*\\br="${LINHA_MODELO}"[^>]*?(?:/>|>[\\s\\S]*?</row>)`);
+  const atual = re.exec(xml)?.[0];
+  if (!atual) throw new Error("O modelo não tem a linha de exemplo.");
+  const abre = /^<row\b[^>]*?(?=\/?>)/.exec(atual)![0];
+  const estilo = new Map([...atual.matchAll(/<c\b[^>]*\br="([A-Z]+)\d+"[^>]*>/g)].map((m) => [m[1], /\bs="(\d+)"/.exec(m[0])?.[1]]));
+  const d = p.planilha;
+  const l = linhaPlanilha(p, o);
+  // % Participação no modelo é formato 0,0% (1 = 100%); Data é data do Excel
+  const valores: (string | number | null)[] = l.map((v) => (v === "" || v == null ? null : (v as string | number)));
+  valores[17] = d.participacao != null ? d.participacao / 100 : null;
+  valores[20] = serialExcel(p.criadoEm);
+  const celulas = COLUNAS_MODELO.map((col, i) => {
+    const s = estilo.get(col) ? ` s="${estilo.get(col)}"` : "";
+    const ref = `${col}${LINHA_MODELO}`;
+    if (col === "P") {
+      const v = valores[i];
+      // a fórmula da própria linha do modelo (pode ser compartilhada com as de baixo); sem ela, O8*L8
+      const dentro = /<c\b[^>]*\br="P\d+"[^>]*?(?:\/>|>([\s\S]*?)<\/c>)/.exec(atual)?.[1] ?? "";
+      const f = /<f\b[^>]*?(?:\/>|>[\s\S]*?<\/f>)/.exec(dentro)?.[0] ?? `<f>O${LINHA_MODELO}*L${LINHA_MODELO}</f>`;
+      return `<c r="${ref}"${s}>${f}${typeof v === "number" ? `<v>${v}</v>` : ""}</c>`;
+    }
+    const v = valores[i];
+    if (v == null) return `<c r="${ref}"${s}/>`;
+    if (typeof v === "number") return Number.isFinite(v) ? `<c r="${ref}"${s}><v>${v}</v></c>` : `<c r="${ref}"${s}/>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${escXml(v)}</t></is></c>`;
+  });
+  // por índice, não por replace(texto): "$&", "$'" etc. do texto digitado não podem virar padrão de substituição
+  const i = xml.indexOf(atual);
+  xml = `${xml.slice(0, i)}${abre}>${celulas.join("")}</row>${xml.slice(i + atual.length)}`;
+  arq[aba] = strToU8(xml);
+  // o Excel recalcula os totais e o Valor Total ao abrir
+  const wb = strFromU8(arq["xl/workbook.xml"]);
+  arq["xl/workbook.xml"] = strToU8(/<calcPr\b/.test(wb)
+    ? wb.replace(/<calcPr\b([^>]*?)\s*(\/?)>/, (_, at: string, b: string) => `<calcPr${at.replace(/\s*fullCalcOnLoad="[^"]*"/, "")} fullCalcOnLoad="1"${b ? "/" : ""}>`)
+    : wb.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>'));
+  return zipSync(arq, { level: 6 });
+}
+
+/** Nome do arquivo preenchido a partir do modelo original. */
+export const arquivoModelo = (p: Pick<Pedido, "sap">) => arquivoPlanilha(p).replace(/\.xlsx$/, ".xlsm");

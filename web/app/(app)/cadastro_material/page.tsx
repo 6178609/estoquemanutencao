@@ -4,9 +4,9 @@ import type { Metadata } from "next";
 import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
-import { arquivoFoto, fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
+import { arquivoFoto, fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos, temModelo } from "@/lib/cadastroMaterial/dados";
 import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
-import { arquivoPlanilha } from "@/lib/cadastroMaterial/planilha";
+import { arquivoModelo, arquivoPlanilha } from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
@@ -71,7 +71,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const remetente = u.nome || u.login;
   // ficha do IH08 e endereço do site só para quem monta o e-mail (o PCM); o link do pedido usa o endereço por onde o PCM
   // abriu o site (a variável URL_SITE pode apontar para um endereço antigo)
-  const [fichas, site] = papel.pcm ? await Promise.all([fichasAtivos(), origemRequisicao()]) : [new Map<string, FichaAtivo>(), ""];
+  const [fichas, site, modelo] = papel.pcm ? await Promise.all([fichasAtivos(), origemRequisicao(), temModelo()]) : [new Map<string, FichaAtivo>(), "", false];
 
   return (
     <Pagina>
@@ -113,7 +113,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
         ) : (
           <ul className="grid items-start gap-3 lg:grid-cols-2">
             {lista.map((p) => <CartaoPedido key={p.id} p={p} papel={papel} catalogo={catalogoSap.get(semZeros(p.sap))}
-              destinatarios={destinatarios} remetente={remetente} ativo={fichas.get(p.equipamento.tag)} site={site} />)}
+              destinatarios={destinatarios} remetente={remetente} ativo={fichas.get(p.equipamento.tag)} site={site} modelo={modelo} />)}
           </ul>
         )}
       </Secao>
@@ -139,8 +139,8 @@ function planilhaEmTexto(d: R.DadosPlanilha): Partial<Record<(typeof R.CAMPOS_PL
   }));
 }
 
-function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, site }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
-  destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string }) {
+function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, site, modelo }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
+  destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string; modelo: boolean }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
   const email = R.podeAbrirEmail(papel, p);
   const preenchidos = R.CAMPOS_PLANILHA.filter((k) => p.planilha[k] != null && p.planilha[k] !== "").length;
@@ -150,7 +150,7 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
     foto: p.foto ? `${fotoUrl(p, "pedido")}&baixar=1` : "",
     fotoArquivo: p.foto ? arquivoFoto(p.sap, p.foto.tipo) : "",
     planilha: `/api/cadastro_material?${new URLSearchParams({ xlsx: p.id })}`,
-    planilhaArquivo: arquivoPlanilha(p),
+    planilhaArquivo: modelo ? arquivoModelo(p) : arquivoPlanilha(p),
     ...(() => {
       const e = montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined });
       return { web: outlookWeb(destinatarios, e), mailto: mailto(destinatarios, e) };

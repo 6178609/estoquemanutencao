@@ -56,8 +56,10 @@
   INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" e o texto descritivo em seções (Material; Aplicação com TAG, local, localização,
   centro de custo e ABC do IH08; Observação; Dados da solicitação com o link do pedido; pedido de confirmação), versão compacta quando o
   link passa do limite. O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha
-  "Solicitação de Inclusão" preenchida (`?xlsx=<pedido>`, só PCM; `lib/cadastroMaterial/planilha.ts`, mesmas colunas do modelo do
-  almoxarifado, Código … Data) antes de abrir a aba, para o PCM arrastar, e o cartão tem "Baixar foto"/"Baixar planilha" (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
+  "Solicitação de Inclusão" preenchida (`?xlsx=<pedido>`, só PCM; `lib/cadastroMaterial/planilha.ts`): **o próprio modelo original**
+  (.xlsm, só no repositório de dados em `app/modelos/solicitacao_inclusao_almoxarifado.xlsm`, pedido do usuário, 06/12/2026) com a
+  linha 8 da aba trocada pelos dados do pedido (`preencherModelo`, estilos e resto do arquivo intactos, recalcula ao abrir); sem o
+  modelo, uma planilha simples com as mesmas colunas (Código … Data). Baixa antes de abrir a aba, para o PCM arrastar, e o cartão tem "Baixar foto"/"Baixar planilha" (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
   dois anexos). O pedido tem os campos opcionais da planilha (UMB, quantidade, valor unitário, ponto de reabastecimento, retirada,
   fornecedor, vida útil, classificação, status, origem, previsão, % participação; `DadosPlanilha` em `regras.ts`, número aceita
   "1.368,52"); depois "Marcar como enviado"

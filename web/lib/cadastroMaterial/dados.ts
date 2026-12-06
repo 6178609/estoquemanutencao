@@ -10,7 +10,7 @@ import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
 import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, linkPedido, mailto, montarEmail, validarDestinatarios } from "./email";
-import { arquivoPlanilha, planilhaInclusao, TIPO_XLSX } from "./planilha";
+import { arquivoModelo, arquivoPlanilha, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
   paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, solicitanteDe, validarEntrada,
@@ -253,10 +253,37 @@ export const arquivoFoto = (sap: string, tipo: string) =>
   `Foto_material_SAP_${sap.replace(/\D/g, "")}.${tipo === "image/png" ? "png" : tipo === "image/webp" ? "webp" : "jpg"}`;
 
 /** A planilha "Solicitação de Inclusão" preenchida do pedido; só o PCM (vai anexada ao e-mail). */
-export async function planilhaDoPedido(p: Papel, id: string, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string }> {
+export async function planilhaDoPedido(p: Papel, id: string, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
   const ped = await pedidoAgora(id);
   if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM baixa a planilha, e não de pedido cancelado.");
-  return { bytes: planilhaInclusao(ped, { catalogo, solicitante: solicitanteDe(ped) }), arquivo: arquivoPlanilha(ped) };
+  return montarPlanilha(ped, catalogo);
+}
+
+/** Se o modelo original está no repositório de dados (o nome do download fica .xlsm). */
+export async function temModelo(): Promise<boolean> {
+  const fo = fonte();
+  return fo ? (await fo.versoes().catch(() => new Map<string, string>())).has(MODELO_PLANILHA) : false;
+}
+
+/** O modelo original do almoxarifado (repositório de dados), se houver. */
+async function lerModelo(): Promise<Uint8Array | null> {
+  const fo = fonte();
+  if (!fo) return null;
+  return (await fo.ler(MODELO_PLANILHA).catch((e) => { console.error("modelo da planilha de inclusão:", e); return null; }))?.bytes ?? null;
+}
+
+/** O modelo original preenchido (.xlsm); sem o modelo (ou com ele ilegível), a planilha simples (.xlsx). */
+async function montarPlanilha(ped: Pedido, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
+  const o = { catalogo, solicitante: solicitanteDe(ped) };
+  const modelo = await lerModelo();
+  if (modelo) {
+    try {
+      return { bytes: preencherModelo(modelo, ped, o), arquivo: arquivoModelo(ped), tipo: TIPO_XLSM };
+    } catch (e) {
+      console.error("modelo da planilha de inclusão:", e);
+    }
+  }
+  return { bytes: planilhaInclusao(ped, o), arquivo: arquivoPlanilha(ped), tipo: TIPO_XLSX };
 }
 
 /** O rascunho .eml do pedido (com a foto e a planilha em anexo) e o mailto: de reserva; só o PCM. */
@@ -268,9 +295,10 @@ export async function emailDoPedido(p: Papel, id: string, remetente: string, cat
   const e = montarEmail(ped, d, { remetente, catalogo, ativo, link: site ? linkPedido(site, ped) : undefined });
   const foto = ped.foto ? await lerFoto(id, "pedido") : null;
   // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
+  const pl = await montarPlanilha(ped, catalogo);
   const anexos: AnexoEmail[] = [
     ...(foto ? [{ nome: arquivoFoto(ped.sap, foto.tipo), tipo: foto.tipo, bytes: foto.bytes }] : []),
-    { nome: arquivoPlanilha(ped), tipo: TIPO_XLSX, bytes: planilhaInclusao(ped, { catalogo, solicitante: solicitanteDe(ped) }) },
+    { nome: pl.arquivo, tipo: pl.tipo, bytes: pl.bytes },
   ];
   return { eml: eml(d, e, anexos), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
 }

@@ -3,7 +3,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { registrar } from "@/lib/auditoria";
 import { autorizar } from "@/lib/auth/sessao";
 import * as cad from "@/lib/cadastroMaterial/dados";
-import { TIPO_XLSX } from "@/lib/cadastroMaterial/planilha";
 import { type Acao, CAMPOS_PLANILHA, csvPedidos, filtrarPedidos } from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { LIMITE_DOCUMENTO } from "@/lib/dados/documentos";
@@ -66,7 +65,7 @@ export async function GET(req: NextRequest) {
       const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
       const r = await cad.planilhaDoPedido(cad.papelDe(u, true), xlsxDe, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined);
       registrar(u.login, "exportacao", "cadastro_material.xlsx", { pedido: xlsxDe });
-      return new NextResponse(Buffer.from(r.bytes), { headers: { "Content-Type": TIPO_XLSX,
+      return new NextResponse(Buffer.from(r.bytes), { headers: { "Content-Type": r.tipo,
         "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff" } });
     } catch (e) {
