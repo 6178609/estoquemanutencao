@@ -141,9 +141,9 @@ export function eml(d: Destinatarios, e: DadosEmail, anexo: { foto: Foto; bytes:
 /** Tamanho máximo do link mailto: (o Windows/Outlook cortam por volta de 2.000 caracteres). */
 export const MAX_MAILTO = 1900;
 
-/** Link mailto: (sem anexo; para quando o .eml não abrir). Longo demais: corta o texto e, se preciso, tira o Cc. */
+/** Link mailto: (abre o Outlook direto; a foto vai colada pelo PCM, copiada pelo site). Longo demais: corta o texto e, se preciso, tira o Cc. */
 export function mailto(d: Destinatarios, e: DadosEmail): string {
-  const texto = e.texto.replace("A foto do material segue em anexo.", "A foto do material está no site (aba Cadastro de material).");
+  const texto = e.texto.replace("A foto do material segue em anexo.", "Foto do material (colada abaixo):");
   const montar = (corpo: string, comCc: boolean) => {
     const q = [`subject=${encodeURIComponent(e.assunto)}`, ...(comCc && d.cc.length ? [`cc=${encodeURIComponent(d.cc.join(","))}`] : []),
       `body=${encodeURIComponent(corpo)}`];

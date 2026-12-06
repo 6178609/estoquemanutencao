@@ -132,13 +132,39 @@ export function NovoPedido() {
 }
 
 export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean; email: boolean }
-export interface LinksEmail { eml: string; mailto: string; semDestinatarios: boolean }
+export interface LinksEmail { eml: string; mailto: string; foto: string; semDestinatarios: boolean }
+
+/** Foto do pedido em PNG (o formato que a área de transferência aceita), redesenhada no navegador. */
+async function fotoPng(url: string): Promise<Blob> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("foto");
+  const img = await createImageBitmap(await r.blob());
+  const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, erro) => c.toBlob((b) => (b ? ok(b) : erro(new Error("png"))), "image/png"));
+}
+
+/** Copia a foto (true = copiou) e abre o e-mail no programa padrão (Outlook) pelo mailto:. */
+async function abrirNoOutlook(email: LinksEmail): Promise<boolean> {
+  let copiou = false;
+  if (email.foto && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      // a promessa vai direto no ClipboardItem: o clique ainda vale como gesto do usuário
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": fotoPng(email.foto) })]);
+      copiou = true;
+    } catch { /* sem permissão ou navegador antigo: a pessoa anexa a foto */ }
+  }
+  window.location.href = email.mailto;
+  return copiou;
+}
 
 /** Ações de um pedido: só as que valem para quem está vendo (conferidas de novo no servidor). */
 export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode: Permissoes; email?: LinksEmail }) {
   const a = useAcao();
   const [aberto, setAberto] = useState<"" | "editar" | "cancelar">("");
-  const [baixou, setBaixou] = useState(false);
+  const [abriu, setAbriu] = useState<"" | "copiou" | "sem_foto">("");
   const base = { id: pedido.id };
   const algum = Object.values(pode).some(Boolean);
   const fechar = () => setAberto("");
@@ -177,10 +203,11 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {pode.email && email && (
-          <a href={email.eml} download onClick={() => setBaixou(true)} className={BOTAO_COMPACTO}
-            title="Baixa o e-mail pronto (com a foto em anexo); abra o arquivo e o Outlook mostra a mensagem para enviar">
+          <button type="button" className={BOTAO_COMPACTO}
+            title="Abre o e-mail pronto no Outlook e copia a foto do material para colar (Ctrl+V)"
+            onClick={async () => setAbriu((await abrirNoOutlook(email)) ? "copiou" : "sem_foto")}>
             <Mail className="size-3.5" /> Abrir e-mail no Outlook
-          </a>
+          </button>
         )}
         {pode.enviar && (
           <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "enviar" })} className={BOTAO_LINHA}>
@@ -208,10 +235,13 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
       {pode.email && email?.semDestinatarios && (
         <p className="text-[12px] text-[var(--selo-critico-texto)]">Sem destinatários: preencha “Destinatários do e-mail” no topo da aba.</p>
       )}
-      {pode.email && email && baixou && (
+      {pode.email && email && abriu && (
         <p className="text-[12px] text-texto-3" role="status">
-          Abra o arquivo baixado: o Outlook mostra o e-mail pronto, com a foto em anexo. Depois de enviar, clique em “Marcar como enviado”.
-          {" "}Não abriu? <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">Abrir sem o anexo</a> e anexe a foto à mão.
+          {abriu === "copiou"
+            ? <>O Outlook abriu o e-mail e a <b>foto foi copiada</b>: clique no fim do texto do e-mail e cole (Ctrl+V). </>
+            : <>O Outlook abriu o e-mail. {email.foto && <><a href={email.foto} download className="font-medium text-acao underline-offset-2 hover:underline">Baixe a foto</a> e anexe. </>}</>}
+          Depois de enviar, clique em “Marcar como enviado”.
+          {" "}Outra opção: <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.
         </p>
       )}
       {recado}
