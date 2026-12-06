@@ -4,8 +4,9 @@ import type { Metadata } from "next";
 import { Secao } from "@/components/PaginaWcm";
 import { Cabecalho, Kpi, Pagina, Selo } from "@/components/ui";
 import { exigir } from "@/lib/auth/sessao";
-import { fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
+import { arquivoFoto, fichasAtivos, lerDestinatarios, lerPedidos, papelDe, tagsEquipamentos } from "@/lib/cadastroMaterial/dados";
 import { type Destinatarios, type FichaAtivo, linkPedido, mailto, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
+import { arquivoPlanilha } from "@/lib/cadastroMaterial/planilha";
 import * as R from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { inteiro } from "@/lib/formato";
@@ -74,7 +75,7 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   return (
     <Pagina>
       <Cabecalho titulo="Cadastro de material," destaque="do pedido ao e-mail de inclusão no almoxarifado." sobre="Custos e suprimentos"
-        subtitulo="Quem tem a aba lança o pedido com a foto; o PCM abre o e-mail padrão no Outlook (dados do pedido e foto em anexo), envia e marca como enviado. O site guarda e rastreia as solicitações." />
+        subtitulo="Quem tem a aba lança o pedido com a foto e os dados da planilha de inclusão; o PCM abre o e-mail pronto no Outlook na Web, arrasta os anexos baixados (foto e planilha preenchida), envia e marca como enviado. O site guarda e rastreia as solicitações." />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi rotulo="Aguardando envio" valor={inteiro(k.agEnvio)} detalhe="pedidos para o PCM enviar" tom="azul" />
@@ -129,14 +130,26 @@ function Foto({ p, f, alt, className }: { p: R.Pedido; f: "pedido" | "chegada"; 
   );
 }
 
+/** Os dados da planilha em texto, para o formulário de edição (números com vírgula, sem separador de milhar). */
+function planilhaEmTexto(d: R.DadosPlanilha): Partial<Record<(typeof R.CAMPOS_PLANILHA)[number], string>> {
+  return Object.fromEntries(R.CAMPOS_PLANILHA.map((k) => {
+    const v = d[k];
+    return [k, typeof v === "number" ? v.toLocaleString("pt-BR", { useGrouping: false, maximumFractionDigits: 4 }) : v ?? ""];
+  }));
+}
+
 function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, site }: { p: R.Pedido; papel: R.Papel; catalogo?: string;
   destinatarios: Destinatarios; remetente: string; ativo?: FichaAtivo; site: string }) {
   const pode = (acao: R.Acao) => !R.bloqueioDeAcao(papel, p, acao, "motivo informado");
   const email = R.podeAbrirEmail(papel, p);
+  const preenchidos = R.CAMPOS_PLANILHA.filter((k) => p.planilha[k] != null && p.planilha[k] !== "").length;
   const permissoes = { editar: R.podeEditar(papel, p), enviar: pode("enviar"), cancelar: pode("cancelar"), reabrir: pode("reabrir"), email };
   const links = email ? {
     eml: `/api/cadastro_material?${new URLSearchParams({ eml: p.id })}`,
-    foto: p.foto ? fotoUrl(p, "pedido") : "",
+    foto: p.foto ? `${fotoUrl(p, "pedido")}&baixar=1` : "",
+    fotoArquivo: p.foto ? arquivoFoto(p.sap, p.foto.tipo) : "",
+    planilha: `/api/cadastro_material?${new URLSearchParams({ xlsx: p.id })}`,
+    planilhaArquivo: arquivoPlanilha(p),
     ...(() => {
       const e = montarEmail(p, destinatarios, { remetente, catalogo, ativo, link: site ? linkPedido(site, p) : undefined });
       return { web: outlookWeb(destinatarios, e), mailto: mailto(destinatarios, e) };
@@ -159,6 +172,9 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
           </div>
           <div className="mt-0.5 text-[12px] text-texto-3">Lançado por {p.criadoPor} em {quando(p.criadoEm)}</div>
           {p.observacao && <div className="mt-1 break-words text-[12.5px] text-texto-2">{p.observacao}</div>}
+          <div className="mt-0.5 text-[12px] text-texto-3">
+            Planilha de inclusão: {preenchidos ? `${preenchidos} de ${R.CAMPOS_PLANILHA.length} campos preenchidos` : "sem dados extras (só os do pedido)"}
+          </div>
         </div>
       </div>
 
@@ -180,7 +196,8 @@ function CartaoPedido({ p, papel, catalogo, destinatarios, remetente, ativo, sit
       )}
 
       <div className="mt-3 empty:hidden">
-        <AcoesPedido pedido={{ id: p.id, descricao: p.descricao, sap: p.sap, tag: p.equipamento.tag, observacao: p.observacao }} pode={permissoes} email={links} />
+        <AcoesPedido pedido={{ id: p.id, descricao: p.descricao, sap: p.sap, tag: p.equipamento.tag, observacao: p.observacao,
+          ...(permissoes.editar ? { planilha: planilhaEmTexto(p.planilha) } : {}) }} pode={permissoes} email={links} />
       </div>
     </li>
   );

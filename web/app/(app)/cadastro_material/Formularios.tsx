@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 
 import { Campo, ENTRADA, Mensagem } from "@/components/Campos";
 import { BOTAO_COMPACTO, BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "@/components/ui";
+import { CAMPOS_PLANILHA, CLASSIFICACOES, ORIGENS, STATUS_MATERIAL } from "@/lib/cadastroMaterial/regras";
 import { LIMITE_DOCUMENTO } from "@/lib/limitesManual";
 
 /** Id do <datalist> dos equipamentos, desenhado uma vez na página (servidor) e usado por todos os formulários. */
@@ -58,7 +59,49 @@ function useCatalogo(sap: string) {
   return valido && achado?.sap === codigo ? achado : null;
 }
 
-export interface PedidoTela { id: string; descricao: string; sap: string; tag: string; observacao: string }
+export type CampoPlanilha = (typeof CAMPOS_PLANILHA)[number];
+/** `planilha` = os dados da planilha de inclusão já em texto (só para quem pode editar). */
+export interface PedidoTela { id: string; descricao: string; sap: string; tag: string; observacao: string; planilha?: Partial<Record<CampoPlanilha, string>> }
+
+/** Campos da planilha "Solicitação de Inclusão no Almoxarifado" (opcionais; vão na planilha anexada ao e-mail). */
+function CamposPlanilha({ v }: { v?: Partial<Record<CampoPlanilha, string>> }) {
+  const idClass = useId(), idStatus = useId();
+  const preenchidos = Object.values(v ?? {}).filter((x) => x?.trim()).length;
+  return (
+    <details className="rounded-xl border border-borda bg-superficie p-3 sm:col-span-2" open={preenchidos > 0}>
+      <summary className="cursor-pointer text-[13px] font-semibold text-texto">
+        Dados da planilha de inclusão no almoxarifado (opcional{preenchidos ? ` · ${preenchidos} preenchidos` : ""})
+      </summary>
+      <p className="mt-1 text-[12px] text-texto-3">Vão na planilha “Solicitação de Inclusão” anexada ao e-mail. Valores com vírgula (ex.: 1.368,52).</p>
+      <datalist id={idClass}>{CLASSIFICACOES.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id={idStatus}>{STATUS_MATERIAL.map((x) => <option key={x} value={x} />)}</datalist>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Campo rotulo="Unidade (UMB)" name="um" maxLength={10} autoComplete="off" placeholder="UN, PC, PAR, M…" defaultValue={v?.um} />
+        <Campo rotulo="Quantidade (RC)" name="quantidade" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.quantidade} />
+        <Campo rotulo="Valor unitário (R$)" name="valorUnitario" inputMode="decimal" maxLength={20} autoComplete="off" defaultValue={v?.valorUnitario} />
+        <Campo rotulo="Ponto de reabastecimento" name="ponto" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.ponto} />
+        <Campo rotulo="Retirada imediata após receber" name="retirada" inputMode="decimal" maxLength={15} autoComplete="off" defaultValue={v?.retirada} />
+        <Campo rotulo="% de participação" name="participacao" inputMode="decimal" maxLength={6} autoComplete="off" placeholder="100" defaultValue={v?.participacao} />
+        <Campo rotulo="Fornecedor" name="fornecedor" maxLength={120} autoComplete="off" className="sm:col-span-2" defaultValue={v?.fornecedor} />
+        <Campo rotulo="Vida útil" name="vidaUtil" maxLength={40} autoComplete="off" placeholder="ex.: 12 meses" defaultValue={v?.vidaUtil} />
+        <Campo rotulo="Classificação" name="classificacao" list={idClass} maxLength={40} autoComplete="off" defaultValue={v?.classificacao} />
+        <Campo rotulo="Status" name="status" list={idStatus} maxLength={40} autoComplete="off" defaultValue={v?.status} />
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-texto">Origem</span>
+          <select name="origem" defaultValue={v?.origem ?? ""} className={ENTRADA}>
+            <option value="">—</option>{ORIGENS.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-texto">Previsão de consumo?</span>
+          <select name="previsao" defaultValue={v?.previsao ?? ""} className={ENTRADA}>
+            <option value="">—</option><option value="S">Sim (S)</option><option value="N">Não (N)</option>
+          </select>
+        </label>
+      </div>
+    </details>
+  );
+}
 
 /** Lançar (ou editar) um pedido: descrição, SAP (com a descrição do catálogo), equipamento da lista, observação e foto. */
 function FormPedido({ pedido, aoFechar, aoGravar }: { pedido?: PedidoTela; aoFechar: () => void; aoGravar: () => void }) {
@@ -95,6 +138,7 @@ function FormPedido({ pedido, aoFechar, aoGravar }: { pedido?: PedidoTela; aoFec
           <textarea name="observacao" maxLength={500} rows={2} defaultValue={pedido?.observacao}
             className={`${ENTRADA} h-auto min-h-11 py-2.5`} />
         </label>
+        <CamposPlanilha v={pedido?.planilha} />
         <label className="block sm:col-span-2">
           <span className="mb-1.5 block text-[13px] font-semibold text-texto">
             Foto do material (câmera ou arquivo, até {MB} MB){pedido ? " — só se for trocar" : ""}
@@ -132,44 +176,39 @@ export function NovoPedido() {
 }
 
 export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean; email: boolean }
-/** `web` = Outlook na Web (o botão); `mailto` = programa de e-mail do PC; `eml` = rascunho com a foto em anexo. */
-export interface LinksEmail { eml: string; web: string; mailto: string; foto: string; semDestinatarios: boolean }
+/**
+ * `web` = Outlook na Web (o botão); `mailto` = programa de e-mail do PC; `eml` = rascunho com os anexos; `foto` e `planilha` =
+ * os anexos (baixados ao abrir o e-mail, com os nomes `fotoArquivo` e `planilhaArquivo`).
+ */
+export interface LinksEmail {
+  eml: string; web: string; mailto: string; foto: string; fotoArquivo: string; planilha: string; planilhaArquivo: string; semDestinatarios: boolean;
+}
 
-/** Foto do pedido em PNG (o formato que a área de transferência aceita), redesenhada no navegador. */
-async function fotoPng(url: string): Promise<Blob> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error("foto");
-  const img = await createImageBitmap(await r.blob());
-  const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok, erro) => c.toBlob((b) => (b ? ok(b) : erro(new Error("png"))), "image/png"));
+/** Baixa um arquivo do site (mesma origem: o nome do `download` vale). */
+function baixar(url: string, nome: string) {
+  const a = document.createElement("a");
+  a.href = url; a.download = nome; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 /**
- * Copia a foto e abre o Outlook na Web numa aba nova, com o e-mail preenchido (pedido do usuário, 06/12/2026: sempre pelo
- * navegador). A cópia vem antes: depois que a aba nova abre, a página perde o foco e o navegador recusa a área de transferência.
+ * Abre o Outlook na Web numa aba nova com o e-mail preenchido (pedido do usuário, 06/12/2026: sempre pelo navegador) e baixa
+ * os anexos (foto e planilha preenchida): o link do Outlook na Web não leva anexo, a pessoa arrasta os arquivos baixados.
  */
-async function abrirNoOutlook(email: LinksEmail): Promise<{ copiou: boolean; abriu: boolean }> {
-  let copiou = false;
-  if (email.foto && typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-    try {
-      // a promessa vai direto no ClipboardItem: o clique ainda vale como gesto do usuário
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": fotoPng(email.foto) })]);
-      copiou = true;
-    } catch { /* sem permissão ou navegador antigo: a pessoa anexa a foto */ }
-  }
+function abrirNoOutlook(email: LinksEmail): boolean {
   const aba = window.open(email.web, "_blank");
   if (aba) aba.opener = null;
-  return { copiou, abriu: !!aba };
+  if (email.foto) baixar(email.foto, email.fotoArquivo);
+  // o segundo download logo depois do primeiro: o Chrome pode perguntar uma vez se permite vários downloads
+  setTimeout(() => baixar(email.planilha, email.planilhaArquivo), email.foto ? 400 : 0);
+  return !!aba;
 }
 
 /** Ações de um pedido: só as que valem para quem está vendo (conferidas de novo no servidor). */
 export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode: Permissoes; email?: LinksEmail }) {
   const a = useAcao();
   const [aberto, setAberto] = useState<"" | "editar" | "cancelar">("");
-  const [abriu, setAbriu] = useState<null | { copiou: boolean; abriu: boolean }>(null);
+  const [abriu, setAbriu] = useState<null | { abriu: boolean }>(null);
   const base = { id: pedido.id };
   const algum = Object.values(pode).some(Boolean);
   const fechar = () => setAberto("");
@@ -209,8 +248,8 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
       <div className="flex flex-wrap items-center gap-1.5">
         {pode.email && email && (
           <button type="button" className={BOTAO_COMPACTO}
-            title="Abre o e-mail pronto no Outlook na Web (nova aba) e copia a foto do material para colar (Ctrl+V)"
-            onClick={async () => setAbriu(await abrirNoOutlook(email))}>
+            title="Abre o e-mail pronto no Outlook na Web (nova aba) e baixa os anexos: a foto e a planilha preenchida"
+            onClick={() => setAbriu({ abriu: abrirNoOutlook(email) })}>
             <Mail className="size-3.5" /> Abrir e-mail no Outlook
           </button>
         )}
@@ -245,11 +284,11 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
           {abriu.abriu
             ? <>O Outlook na Web abriu o e-mail numa aba nova. </>
             : <>O navegador bloqueou a aba nova: <a href={email.web} target="_blank" rel="noopener noreferrer" className="font-medium text-acao underline-offset-2 hover:underline">abrir o e-mail no Outlook na Web</a>. </>}
-          {abriu.copiou
-            ? <>A <b>foto foi copiada</b>: clique no fim do texto do e-mail e cole (Ctrl+V). </>
-            : email.foto ? <><a href={email.foto} download className="font-medium text-acao underline-offset-2 hover:underline">Baixe a foto</a> e anexe. </> : null}
+          <b>Anexos baixados</b> ({email.foto ? <><a href={email.foto} download={email.fotoArquivo} className="font-medium text-acao underline-offset-2 hover:underline">foto</a> e </> : null}
+          <a href={email.planilha} download={email.planilhaArquivo} className="font-medium text-acao underline-offset-2 hover:underline">planilha preenchida</a>):
+          arraste os arquivos da barra de downloads para o e-mail. 
           Depois de enviar, clique em “Marcar como enviado”.
-          {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a>
+          {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a> (anexe os mesmos arquivos)
           {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com a foto em anexo (.eml)</a>.
         </p>
       )}

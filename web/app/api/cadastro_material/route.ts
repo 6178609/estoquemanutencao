@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { registrar } from "@/lib/auditoria";
 import { autorizar } from "@/lib/auth/sessao";
 import * as cad from "@/lib/cadastroMaterial/dados";
-import { type Acao, csvPedidos, filtrarPedidos } from "@/lib/cadastroMaterial/regras";
+import { TIPO_XLSX } from "@/lib/cadastroMaterial/planilha";
+import { type Acao, CAMPOS_PLANILHA, csvPedidos, filtrarPedidos } from "@/lib/cadastroMaterial/regras";
 import { catalogo } from "@/lib/dados/bases";
 import { LIMITE_DOCUMENTO } from "@/lib/dados/documentos";
 import { FonteErro } from "@/lib/dados/fonte";
@@ -56,6 +57,26 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // a planilha "Solicitação de Inclusão" preenchida do pedido (anexo do e-mail); só o PCM
+  const xlsxDe = p.get("xlsx");
+  if (xlsxDe !== null) {
+    if (!cad.papelDe(u, true).pcm) return new NextResponse("Só o PCM baixa a planilha do pedido.", { status: 403 });
+    try {
+      const ped = (await cad.lerPedidos(true)).find((x) => x.id === xlsxDe);
+      const itens = ped ? (await catalogo().catch(() => null))?.dados ?? [] : [];
+      const item = ped && itens.find((i) => semZeros(String(i.material ?? "")) === semZeros(ped.sap));
+      const r = await cad.planilhaDoPedido(cad.papelDe(u, true), xlsxDe, (item?.descricaoCurta || item?.descrCompleta || "").trim() || undefined);
+      registrar(u.login, "exportacao", "cadastro_material.xlsx", { pedido: xlsxDe });
+      return new NextResponse(Buffer.from(r.bytes), { headers: { "Content-Type": TIPO_XLSX,
+        "Content-Disposition": `attachment; filename="${r.arquivo.replace(/[^\w.\-]/g, "_")}"`, "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff" } });
+    } catch (e) {
+      if (e instanceof FonteErro) return new NextResponse(e.message, { status: 403 });
+      console.error("cadastro de material (planilha):", e);
+      return new NextResponse("Não foi possível montar a planilha agora.", { status: 500 });
+    }
+  }
+
   if (p.get("planilha")) {
     const ps = filtrarPedidos(await cad.lerPedidos(), {
       situacao: p.get("situacao") ?? "", mes: p.get("mes") ?? "", q: p.get("q") ?? "" });
@@ -68,9 +89,13 @@ export async function GET(req: NextRequest) {
   if (qual !== "pedido" && qual !== "chegada") return new NextResponse("Foto inválida.", { status: 400 });
   const r = await cad.lerFoto(p.get("p") ?? "", qual);
   if (!r) return new NextResponse("Foto não encontrada.", { status: 404 });
+  // baixar=1: o anexo do e-mail, com o nome padrão (o navegador usa o nome do servidor, não o do link)
+  const disposicao = p.get("baixar") === "1" && qual === "pedido"
+    ? `attachment; filename="${cad.arquivoFoto(r.sap, r.tipo)}"`
+    : `inline; filename="${r.nome.replace(/[^\w.\- ]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(r.nome)}`;
   return new NextResponse(Buffer.from(r.bytes), { headers: {
     "Content-Type": r.tipo,
-    "Content-Disposition": `inline; filename="${r.nome.replace(/[^\w.\- ]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(r.nome)}`,
+    "Content-Disposition": disposicao,
     // a URL leva o id do arquivo (v=) e cada foto nova é um arquivo novo, nunca sobrescrito; v= diferente não guarda
     "Cache-Control": p.get("v") === r.arquivo ? "private, max-age=86400, immutable" : "private, no-store", "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -104,7 +129,8 @@ export async function POST(req: NextRequest) {
       if (arq.size > LIMITE_DOCUMENTO) return NextResponse.json({ erro: `A foto passou de ${MB} MB.` }, { status: 413 });
       foto = { nome: arq.name, bytes: new Uint8Array(await arq.arrayBuffer()) };
     }
-    const entrada = { descricao: s("descricao"), sap: s("sap"), tag: s("tag"), observacao: s("observacao") };
+    const entrada = { descricao: s("descricao"), sap: s("sap"), tag: s("tag"), observacao: s("observacao"),
+      planilha: Object.fromEntries(CAMPOS_PLANILHA.map((k) => [k, s(k)])) };
     const acao = s("acao");
     let aviso: string | undefined;
     // a auditoria de cada ação fica em lib/cadastroMaterial/dados.ts

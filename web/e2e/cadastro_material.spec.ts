@@ -23,6 +23,11 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await form.getByLabel("Número SAP").fill("9999901");
   await expect(form.getByText(/Código não encontrado no catálogo|Catálogo:/)).toBeVisible();
   await form.getByLabel("Equipamento").fill("PRENSA-01");
+  await form.getByText(/Dados da planilha de inclusão/).click();
+  await form.getByLabel("Unidade (UMB)").fill("par");
+  await form.getByLabel("Quantidade (RC)").fill("10");
+  await form.getByLabel("Valor unitário (R$)").fill("1.368,52");
+  await form.getByLabel("Origem").selectOption("Nacional");
   await form.getByLabel(/Foto do material/).setInputFiles(foto("pedido.png"));
   await form.getByRole("button", { name: "Lançar pedido" }).click();
   await expect(page.getByText("Pedido lançado.")).toBeVisible();
@@ -32,20 +37,30 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await expect(cartao.getByText("Aguardando envio", { exact: true })).toBeVisible();
   await expect(cartao.getByRole("img", { name: descricao }).first()).toBeVisible();
 
-  // PCM abre o e-mail: o Outlook na Web abre numa aba nova (destinatários, assunto e texto) e a foto vai para a área de transferência
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await expect(cartao.getByText("Planilha de inclusão: 4 de 12 campos preenchidos")).toBeVisible();
+
+  // PCM abre o e-mail: o Outlook na Web abre numa aba nova (destinatários, assunto e texto) e os anexos são baixados
   await page.context().route("https://outlook.office.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Outlook</title>" }));
+  const baixados: string[] = [];
+  page.on("download", (d) => baixados.push(d.suggestedFilename()));
   const [aba] = await Promise.all([page.waitForEvent("popup"), cartao.getByRole("button", { name: "Abrir e-mail no Outlook" }).click()]);
   const web = new URL(aba.url());
   expect(`${web.origin}${web.pathname}`).toBe("https://outlook.office.com/mail/deeplink/compose");
   expect(web.searchParams.get("to")).toBe("almoxarifado@exemplo.invalid");
   expect(web.searchParams.get("subject")).toContain("SAP 9999901");
   expect(web.searchParams.get("body")).toContain("1. MATERIAL");
+  expect(web.searchParams.get("body")).toContain("planilha de solicitação de inclusão");
   await aba.close();
-  await page.bringToFront();
-  await expect(cartao.getByText(/foto foi copiada/)).toBeVisible();
-  expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]?.types ?? [])).toContain("image/png");
+  await expect(cartao.getByText(/Anexos baixados/)).toBeVisible();
+  await expect.poll(() => [...baixados].sort()).toEqual(["Foto_material_SAP_9999901.png", "Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"]);
   await expect(cartao.getByRole("link", { name: "abrir no programa de e-mail do PC" })).toHaveAttribute("href", /^mailto:/);
+
+  // a planilha preenchida tem os dados do pedido
+  const [xlsx] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: "planilha preenchida" }).click()]);
+  const bytes = Buffer.concat((await (await xlsx.createReadStream()).toArray()) as Buffer[]);
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const aba1 = strFromU8(unzipSync(new Uint8Array(bytes))["xl/worksheets/sheet1.xml"]);
+  for (const t of ["PAR", "Nacional", "<v>1368.52</v>", "<v>13685.2</v>", "PRENSA-01"]) expect(aba1).toContain(t);
 
   // opção de reserva: o .eml já com a foto em anexo
   const [download] = await Promise.all([page.waitForEvent("download"), cartao.getByRole("link", { name: /baixar o e-mail já com a foto/ }).click()]);
@@ -53,7 +68,8 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   const eml = (await (await download.createReadStream()).toArray()).join("");
   expect(eml).toContain("X-Unsent: 1");
   expect(eml).toContain("To: almoxarifado@exemplo.invalid");
-  expect(eml).toContain('filename="pedido.png"');
+  expect(eml).toContain('filename="Foto_material_SAP_9999901.png"');
+  expect(eml).toContain('filename="Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"');
 
   // marca como enviado
   await cartao.getByRole("button", { name: "Marcar como enviado" }).click();

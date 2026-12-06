@@ -30,14 +30,72 @@ export type AcaoEvento = (typeof ACOES_EVENTO)[number];
 /** `arquivo` = id do arquivo guardado (cada envio grava um arquivo novo). */
 export interface Foto { nome: string; tipo: string; tamanho: number; arquivo: string }
 export interface Evento { em: string; por: string; acao: AcaoEvento; motivo?: string }
+/**
+ * Dados da planilha "Solicitação de Inclusão no Almoxarifado" (pedido do usuário, 06/12/2026), todos opcionais: vão na
+ * planilha anexada ao e-mail (lib/cadastroMaterial/planilha.ts). Números null = não informado; `participacao` em %.
+ */
+export interface DadosPlanilha {
+  um: string; quantidade: number | null; ponto: number | null; retirada: number | null; valorUnitario: number | null;
+  fornecedor: string; classificacao: string; origem: string; status: string; previsao: string; vidaUtil: string; participacao: number | null;
+}
+export const PLANILHA_VAZIA: DadosPlanilha = { um: "", quantidade: null, ponto: null, retirada: null, valorUnitario: null, fornecedor: "",
+  classificacao: "", origem: "", status: "", previsao: "", vidaUtil: "", participacao: null };
+/** Sugestões dos campos de texto (a pessoa pode digitar outro valor). */
+export const CLASSIFICACOES = ["Elétrico", "Eletrônico", "Mecânico", "Pneumático", "Hidráulico", "Lubrificação", "Outros"];
+export const STATUS_MATERIAL = ["Estratégico", "Não estratégico"];
+export const ORIGENS = ["Nacional", "Importado"];
+/** Campos do formulário (name) de cada dado da planilha. */
+export const CAMPOS_PLANILHA = ["um", "quantidade", "ponto", "retirada", "valorUnitario", "fornecedor", "classificacao", "origem",
+  "status", "previsao", "vidaUtil", "participacao"] as const satisfies readonly (keyof DadosPlanilha)[];
+const NUMEROS: (keyof DadosPlanilha)[] = ["quantidade", "ponto", "retirada", "valorUnitario", "participacao"];
+
+/** Número digitado no jeito brasileiro ("1.368,52") ou com ponto decimal ("1368.52"); "" = null; inválido = NaN. */
+export function numeroBr(v: unknown): number | null {
+  let t = String(v ?? "").trim().replace(/\s|R\$|%/g, "");
+  if (!t) return null;
+  if (t.includes(",")) {
+    // "1.368,52": ponto só antes da vírgula (milhar); "1,368.52" (americano) é recusado
+    if (!/^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$/.test(t)) return NaN;
+    t = t.replace(/\./g, "").replace(",", ".");
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ""); // "1.368" = mil trezentos e sessenta e oito
+  return /^-?\d+(\.\d{1,4})?$/.test(t) ? Number(t) : NaN;
+}
+
+/** Os dados da planilha guardados (forma segura; o que não vale fica vazio). */
+export function planilhaDe(v: unknown): DadosPlanilha {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
+  const t = (x: unknown, max: number) => String(x ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, max);
+  return { um: t(o.um, 10), quantidade: n(o.quantidade), ponto: n(o.ponto), retirada: n(o.retirada), valorUnitario: n(o.valorUnitario),
+    fornecedor: t(o.fornecedor, 120), classificacao: t(o.classificacao, 40), origem: t(o.origem, 20), status: t(o.status, 40),
+    previsao: o.previsao === "S" || o.previsao === "N" ? o.previsao : "", vidaUtil: t(o.vidaUtil, 40), participacao: n(o.participacao) };
+}
+
+/** Confere o que veio do formulário. */
+export function validarPlanilha(e: Partial<Record<keyof DadosPlanilha, string>>): { erro: string } | { dados: DadosPlanilha } {
+  const nomes: Record<string, string> = { quantidade: "Quantidade", ponto: "Ponto de reabastecimento", retirada: "Retirada imediata",
+    valorUnitario: "Valor unitário", participacao: "% de participação" };
+  const bruto: Record<string, unknown> = { ...e };
+  for (const k of NUMEROS) {
+    const v = numeroBr(e[k]);
+    if (v != null && (!Number.isFinite(v) || v < 0 || v > 1e9)) return { erro: `${nomes[k]}: informe um número válido.` };
+    if (k === "participacao" && v != null && v > 100) return { erro: "% de participação: de 0 a 100." };
+    bruto[k] = v;
+  }
+  const previsao = String(e.previsao ?? "").trim().toUpperCase();
+  if (previsao && previsao !== "S" && previsao !== "N") return { erro: "Previsão de consumo: S ou N." };
+  bruto.previsao = previsao;
+  return { dados: planilhaDe(bruto) };
+}
+
 export interface Pedido {
   id: string; descricao: string; sap: string; equipamento: { tag: string; nome: string };
-  observacao: string; foto: Foto | null; fotoChegada: Foto | null; situacao: Situacao;
+  observacao: string; foto: Foto | null; fotoChegada: Foto | null; situacao: Situacao; planilha: DadosPlanilha;
   criadoPor: string; criadoEm: string; historico: Evento[];
 }
 /** `pcm` = envia o e-mail, cancela e reabre (marcado em Usuários). */
 export interface Papel { login: string; pcm: boolean }
-export interface EntradaPedido { descricao: string; sap: string; tag: string; observacao: string }
+export interface EntradaPedido { descricao: string; sap: string; tag: string; observacao: string; planilha?: Partial<Record<keyof DadosPlanilha, string>> }
 
 // ----------------------------------------------------------------------------
 // Transições e quem age
@@ -75,7 +133,7 @@ export const podeAbrirEmail = (p: Papel, ped: Pick<Pedido, "situacao">) => p.pcm
 // ----------------------------------------------------------------------------
 // Validação do lançamento
 // ----------------------------------------------------------------------------
-export function validarEntrada(e: EntradaPedido, tags: Set<string>): { erro: string } | { campos: EntradaPedido } {
+export function validarEntrada(e: EntradaPedido, tags: Set<string>): { erro: string } | { campos: Omit<EntradaPedido, "planilha"> & { planilha: DadosPlanilha } } {
   const descricao = String(e.descricao ?? "").trim();
   if (descricao.length < 5 || descricao.length > 200) return { erro: "Descrição: de 5 a 200 caracteres." };
   const sap = String(e.sap ?? "").trim();
@@ -84,8 +142,10 @@ export function validarEntrada(e: EntradaPedido, tags: Set<string>): { erro: str
   if (!tag || !tags.has(tag)) return { erro: "Escolha o equipamento da lista." };
   const observacao = String(e.observacao ?? "").trim();
   if (observacao.length > 500) return { erro: "Observação: até 500 caracteres." };
+  const pl = validarPlanilha(e.planilha ?? {});
+  if ("erro" in pl) return pl;
   // sem zeros à esquerda: a mesma chave do catálogo e da aba Equipamentos
-  return { campos: { descricao, sap: sap.replace(/^0+/, "") || "0", tag, observacao } };
+  return { campos: { descricao, sap: sap.replace(/^0+/, "") || "0", tag, observacao, planilha: pl.dados } };
 }
 
 // ----------------------------------------------------------------------------
@@ -118,7 +178,7 @@ export function pedidoDe(id: string, v: unknown): Pedido | null {
   return {
     id, descricao, sap, equipamento: { tag, nome: txt(eq.nome, 200) },
     observacao: txt(v.observacao, 500), foto: fotoDe(v.foto), fotoChegada: fotoDe(v.fotoChegada),
-    situacao, criadoPor: txt(v.criadoPor, 80), criadoEm: txt(v.criadoEm, 40),
+    situacao, planilha: planilhaDe(v.planilha), criadoPor: txt(v.criadoPor, 80), criadoEm: txt(v.criadoEm, 40),
     historico: (Array.isArray(v.historico) ? v.historico : []).map(eventoDe).filter((x): x is Evento => x != null),
   };
 }
@@ -126,7 +186,7 @@ export function pedidoDe(id: string, v: unknown): Pedido | null {
 /** O que vai para o cadastro (a chave já é o id). */
 export const paraGravar = (p: Pedido): Record<string, unknown> => ({
   descricao: p.descricao, sap: p.sap, equipamento: p.equipamento, observacao: p.observacao, foto: p.foto,
-  fotoChegada: p.fotoChegada, situacao: p.situacao, criadoPor: p.criadoPor, criadoEm: p.criadoEm, historico: p.historico,
+  fotoChegada: p.fotoChegada, situacao: p.situacao, planilha: p.planilha, criadoPor: p.criadoPor, criadoEm: p.criadoEm, historico: p.historico,
 });
 
 /** Os pedidos do cadastro (só os de forma válida), o mais novo primeiro. */
@@ -158,6 +218,9 @@ export function filtrarPedidos(ps: Pedido[], f: { situacao?: string; mes?: strin
   return ps.filter((p) => (!sit || p.situacao === sit) && (!mes || p.criadoEm.startsWith(mes))
     && (!q || semAcento(`${p.descricao}\n${p.sap}\n${p.equipamento.tag}\n${p.equipamento.nome}`).includes(q)));
 }
+
+/** Quem lançou (o nome gravado no histórico; senão, o login). */
+export const solicitanteDe = (p: Pick<Pedido, "historico" | "criadoPor">) => p.historico.find((e) => e.acao === "lancar")?.por || p.criadoPor;
 
 /** Quando o e-mail foi enviado (último "enviar"; nos pedidos antigos, o último "validar"); "" se não foi. */
 export const enviadoEm = (p: Pedido) => p.historico.filter((e) => e.acao === "enviar" || e.acao === "validar").at(-1)?.em ?? "";

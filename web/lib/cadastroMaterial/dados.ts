@@ -9,10 +9,11 @@ import { LIMITE_DOCUMENTO, tipoDocumento } from "../dados/documentos";
 import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
-import { ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, linkPedido, mailto, montarEmail, validarDestinatarios } from "./email";
+import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, linkPedido, mailto, montarEmail, validarDestinatarios } from "./email";
+import { arquivoPlanilha, planilhaInclusao, TIPO_XLSX } from "./planilha";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
-  paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, validarEntrada,
+  paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, solicitanteDe, validarEntrada,
 } from "./regras";
 
 /**
@@ -136,7 +137,7 @@ export async function lancarPedido(p: Papel, e: EntradaPedido, foto: Anexo, por:
   const em = agora();
   const ped: Pedido = {
     id, descricao: c.descricao, sap: c.sap, equipamento: { tag: c.tag, nome: c.nome }, observacao: c.observacao, foto: f,
-    fotoChegada: null, situacao: AG_ENVIO, criadoPor: p.login, criadoEm: em, historico: [{ em, por, acao: "lancar" }],
+    fotoChegada: null, situacao: AG_ENVIO, planilha: c.planilha, criadoPor: p.login, criadoEm: em, historico: [{ em, por, acao: "lancar" }],
   };
   try {
     await gravarCadastroLote(ARQ_PEDIDOS, { [id]: (atual) => {
@@ -163,7 +164,7 @@ export async function editarPedido(p: Papel, id: string, e: EntradaPedido, foto:
       antiga = nova ? atual.foto?.arquivo ?? "" : "";
       return {
         ...atual, descricao: c.descricao, sap: c.sap, equipamento: { tag: c.tag, nome: c.nome }, observacao: c.observacao,
-        foto: nova ?? atual.foto, historico: [...atual.historico, { em: agora(), por, acao: "editar" }],
+        planilha: c.planilha, foto: nova ?? atual.foto, historico: [...atual.historico, { em: agora(), por, acao: "editar" }],
       };
     });
   } catch (err) {
@@ -247,7 +248,18 @@ export async function gravarDestinatarios(p: Papel, e: { para: string; cc: strin
   void registrar(por, "cadastro_material", "destinatarios", { para: v.dados.para.length, cc: v.dados.cc.length });
 }
 
-/** O rascunho .eml do pedido (com a foto) e o mailto: de reserva; só o PCM. */
+/** Nome do arquivo da foto anexada (pelo tipo conferido nos bytes). */
+export const arquivoFoto = (sap: string, tipo: string) =>
+  `Foto_material_SAP_${sap.replace(/\D/g, "")}.${tipo === "image/png" ? "png" : tipo === "image/webp" ? "webp" : "jpg"}`;
+
+/** A planilha "Solicitação de Inclusão" preenchida do pedido; só o PCM (vai anexada ao e-mail). */
+export async function planilhaDoPedido(p: Papel, id: string, catalogo?: string): Promise<{ bytes: Uint8Array; arquivo: string }> {
+  const ped = await pedidoAgora(id);
+  if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM baixa a planilha, e não de pedido cancelado.");
+  return { bytes: planilhaInclusao(ped, { catalogo, solicitante: solicitanteDe(ped) }), arquivo: arquivoPlanilha(ped) };
+}
+
+/** O rascunho .eml do pedido (com a foto e a planilha em anexo) e o mailto: de reserva; só o PCM. */
 export async function emailDoPedido(p: Papel, id: string, remetente: string, catalogo?: string, site?: string): Promise<{ eml: string; mailto: string; arquivo: string }> {
   const ped = await pedidoAgora(id);
   if (!podeAbrirEmail(p, ped)) throw new FonteErro("Só o PCM abre o e-mail, e não de pedido cancelado.");
@@ -256,12 +268,15 @@ export async function emailDoPedido(p: Papel, id: string, remetente: string, cat
   const e = montarEmail(ped, d, { remetente, catalogo, ativo, link: site ? linkPedido(site, ped) : undefined });
   const foto = ped.foto ? await lerFoto(id, "pedido") : null;
   // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro
-  const anexo = foto && ped.foto ? { foto: { ...ped.foto, tipo: foto.tipo }, bytes: foto.bytes } : null;
-  return { eml: eml(d, e, anexo), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
+  const anexos: AnexoEmail[] = [
+    ...(foto ? [{ nome: arquivoFoto(ped.sap, foto.tipo), tipo: foto.tipo, bytes: foto.bytes }] : []),
+    { nome: arquivoPlanilha(ped), tipo: TIPO_XLSX, bytes: planilhaInclusao(ped, { catalogo, solicitante: solicitanteDe(ped) }) },
+  ];
+  return { eml: eml(d, e, anexos), mailto: mailto(d, e), arquivo: `pedido_material_SAP_${ped.sap}.eml` };
 }
 
 /** A foto do pedido ou da chegada (quem pode ver é conferido na rota). */
-export async function lerFoto(id: string, qual: "pedido" | "chegada"): Promise<{ bytes: Uint8Array; tipo: string; nome: string; arquivo: string } | null> {
+export async function lerFoto(id: string, qual: "pedido" | "chegada"): Promise<{ bytes: Uint8Array; tipo: string; nome: string; arquivo: string; sap: string } | null> {
   if (!idOk(id)) return null;
   const p = pedidoDe(id, (await lerCadastro(ARQ_PEDIDOS, { fresco: true }))[id]);
   const f = qual === "pedido" ? p?.foto : qual === "chegada" ? p?.fotoChegada : null;
@@ -270,5 +285,5 @@ export async function lerFoto(id: string, qual: "pedido" | "chegada"): Promise<{
   const c = caminho(id, f.arquivo);
   const bytes = fo ? (await fo.ler(c))?.bytes : demo.get(c);
   const tipo = bytes && tipoDocumento(bytes);
-  return bytes && tipo && TIPOS_FOTO.includes(tipo) ? { bytes, tipo, nome: f.nome, arquivo: f.arquivo } : null;
+  return bytes && tipo && TIPOS_FOTO.includes(tipo) ? { bytes, tipo, nome: f.nome, arquivo: f.arquivo, sap: p!.sap } : null;
 }
