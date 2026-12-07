@@ -12,8 +12,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 - **Dependências (07/12/2026):** atualizadas as dos PRs do Dependabot (Next 16.5, Playwright 1.65, Vitest 5.1, hyparquet etc.).
   Fica o aviso do `npm audit` em `cross-spawn` (só Windows, ferramenta de build: correção só na versão 8, quebraria o eslint) e
-  `minimatch` (moderado, só no eslint). PRs antigos abertos (#103 TypeScript 7, #61 Python, #53, #54) são de antes do site novo:
-  decidir se fecham.
+  `minimatch` (moderado, só no eslint). PRs antigos (#103 TypeScript 7, #61 Python, #53, #54) fechados
+  a pedido do usuário em 07/12/2026.
 
 - **Desempenho (07/12/2026):** checklist de 31 itens aplicado (rastreio OpenTelemetry, log de pedido lento, cargas em paralelo,
   teste de rede lenta). Para ver os rastros: Vercel → Observability → Traces (o plano pode limitar a retenção).
