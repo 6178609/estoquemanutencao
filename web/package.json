@@ -5,17 +5,19 @@
   "description": "Central de Manutenção · PCM F26 — novo frontend (Next.js na Vercel)",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/copiar-mediapipe.mjs && next build",
     "start": "next start",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 20",
     "e2e": "playwright test",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "predev": "node scripts/copiar-mediapipe.mjs"
   },
   "engines": {
     "node": "22.x"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.17",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "@tanstack/react-virtual": "3.14.21",

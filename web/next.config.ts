@@ -13,11 +13,12 @@ const seguranca = [
  * Google são servidas pelo próprio site, pelo next/font). 'unsafe-inline' fica no script porque o Next injeta scripts
  * inline sem nonce; o que ela barra é script de outro endereço. vercel.live = barra de comentários das prévias da Vercel.
  * Fica fora das rotas /api (foto e documento têm a sua, e o visualizador de PDF do navegador precisa ficar livre).
+ * 'wasm-unsafe-eval' só libera compilar WebAssembly do próprio site (IA das fotos dos técnicos, /mediapipe/wasm), não eval de JS.
  * Em desenvolvimento (next dev) não vale: o recarregamento ao vivo usa eval e websocket.
  */
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://vercel.live",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://vercel.live",
   "style-src 'self' 'unsafe-inline' https://vercel.live",
   "img-src 'self' data: blob: https://vercel.live https://vercel.com",
   "font-src 'self' data: https://vercel.live https://assets.vercel.com",

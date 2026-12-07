@@ -1,0 +1,4 @@
+Modelos do MediaPipe (Google), licença Apache-2.0: https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter#models
+- selfie_segmenter.tflite (recorte da pessoa)
+- blaze_face_short_range.tflite (detecção do rosto)
+Usados no navegador para padronizar as fotos dos técnicos (Controle de HH); a foto não sai do site.

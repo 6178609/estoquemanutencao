@@ -14,6 +14,7 @@ import * as R from "@/lib/agendaHh/regras";
 
 import { excluirTecnico, salvarTecnico, trazerDaEquipe } from "./acoes";
 import { Avatar, CONTROLE, Filtro, reduzirImagem } from "./comum";
+import { fotoPadrao } from "./fotoPadrao";
 
 type Modo = R.ModoPeriodo;
 const MODOS: { valor: Modo; rotulo: string }[] = [
@@ -220,6 +221,7 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
   const [erros, setErros] = useState<R.Erros>({});
   const [erro, setErro] = useState("");
   const [ocupado, iniciar] = useTransition();
+  const [tratando, setTratando] = useState(false);
   const mudar = (k: keyof Rascunho) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setD({ ...d, [k]: e.target.value });
 
   async function escolherFoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -228,13 +230,20 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
     if (!arq) return;
     if (!/^image\/(jpeg|png|webp)$/.test(arq.type)) { setErro("Selecione uma imagem JPG, PNG ou WebP."); return; }
     if (arq.size > 8 * 1024 * 1024) { setErro("A imagem deve ter no máximo 8 MB."); return; }
+    setTratando(true);
     try {
-      const url = await reduzirImagem(arq, R.FOTO_LADO, R.FOTO_QUALIDADE, true);
+      // padrão corporativo pela IA no navegador; se ela não carregar (navegador antigo), o recorte quadrado simples
+      const url = await fotoPadrao(arq).catch((e) => {
+        console.error("foto padrão (IA):", e);
+        return reduzirImagem(arq, R.FOTO_LADO, R.FOTO_QUALIDADE, true);
+      });
       if (url.length > R.LIMITE_FOTO) throw new Error();
       setErro("");
       setD((x) => ({ ...x, foto: url }));
     } catch {
       setErro("Não foi possível processar essa imagem. Escolha uma foto menor.");
+    } finally {
+      setTratando(false);
     }
   }
 
@@ -264,11 +273,11 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
           <Avatar nome={d.nome} foto={d.foto} tamanho={72} />
           <div className="space-y-1">
             <label className={clsx(BOTAO_SECUNDARIO, "cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--foco)]")}>
-              Escolher foto
-              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={escolherFoto} />
+              {tratando ? "Padronizando a foto…" : "Escolher foto"}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={escolherFoto} disabled={tratando} />
             </label>
             {d.foto && <button type="button" className="block text-[12.5px] text-texto-3 underline" onClick={() => setD({ ...d, foto: "" })}>Remover foto</button>}
-            <p className="text-[12px] text-texto-3">JPG, PNG ou WebP. A foto é recortada em quadrado e enquadrada no rosto, no mesmo padrão da equipe.</p>
+            <p className="text-[12px] text-texto-3">JPG, PNG ou WebP. A IA põe a foto no padrão da equipe: fundo de estúdio, rosto centralizado e cor equilibrada (no próprio navegador).</p>
           </div>
         </div>
         <Campo rotulo="Nome completo *" name="nome" value={d.nome} onChange={mudar("nome")} maxLength={80} erro={erros.nome} placeholder="Ex.: Nome Sobrenome" />
