@@ -69,8 +69,8 @@
   modelo, uma planilha simples com as mesmas colunas (Código … Data). Baixa antes de abrir a aba, para o PCM arrastar, e o cartão tem "Baixar foto"/"Baixar planilha" (reserva: `mailto:` para o programa do PC, ou o `.eml` com "X-Unsent: 1" e os
   dois anexos). O pedido tem as colunas do Excel no formulário, na ordem e com os nomes do modelo (pedido do usuário, 06/12/2026:
   preencher 100% da planilha, **nada obrigatório**): umb, Condição (Item Novo/Descrição Existente), Vida útil, Previsão, Classificação,
-  Condição (origem), Status (listas = as do modelo), Ponto, RC (quantidade), Retirada, Valor Unitário, % Participação, Fornecedor e
-  RC (nº); Código, Descrição, Equipamento, Solicitante, Data e os dois valores calculados saem do pedido (`DadosPlanilha` em `regras.ts`,
+  Condição (origem), Status (listas = as do modelo), Ponto, RC (quantidade), Retirada, Valor Unitário, Fornecedor e
+  RC (nº); **% Participação é calculada** (07/12/2026, `comParticipacao`): Valor Total do item ÷ total dos pedidos selecionados, fecha 100%; Código, Descrição, Equipamento, Solicitante, Data e os dois valores calculados saem do pedido (`DadosPlanilha` em `regras.ts`,
   número aceita "1.368,52"); o cartão mostra "N de 21 colunas" e quais faltam (`colunasVazias`); depois "Marcar como enviado"
   (vincula o SAP ao equipamento), "Cancelar" (motivo) e "Reabrir". Sem validação do almoxarifado; pedidos antigos são lidos nas situações
   novas. Destinatários só no repositório de dados (`cadastro_material_email.json`, editados pelo PCM na aba). Regras em

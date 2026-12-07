@@ -32,7 +32,7 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   await form.getByLabel("RC (quantidade)").fill("10");
   await form.getByLabel("Retirada imediata após recebimento").fill("0");
   await form.getByLabel("Valor Unitário (R$)").fill("1.368,52");
-  await form.getByLabel("% Participação").fill("100");
+  await expect(form.getByLabel("% Participação")).toHaveCount(0); // calculada no envio
   await form.getByLabel("Fornecedor").fill("Fornecedor Fictício");
   // a foto é opcional (pedido do usuário, 07/12/2026): lança sem foto
   await form.getByRole("button", { name: "Lançar pedido" }).click();

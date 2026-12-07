@@ -90,7 +90,8 @@ function CamposPlanilha({ v }: { v?: Partial<Record<CampoPlanilha, string>> }) {
     <fieldset className="rounded-xl border border-borda bg-superficie p-3 sm:col-span-2">
       <legend className="px-1 text-[13px] font-semibold text-texto">Planilha de inclusão no almoxarifado (colunas do Excel)</legend>
       <p className="text-[12px] text-texto-3">
-        Preenchidas sozinhas: Código, Descrição, Utilização Equipamento, Solicitante, Data, Valor da Retirada e Valor Total.
+        Preenchidas sozinhas: Código, Descrição, Utilização Equipamento, Solicitante, Data, Valor da Retirada, Valor Total e % Participação
+        (quanto o valor total de cada material representa no total dos materiais enviados juntos; fecha 100%).
         Nada aqui é obrigatório: o que ficar vazio sai em branco na planilha. Valores com vírgula (ex.: 1.368,52).
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -105,7 +106,6 @@ function CamposPlanilha({ v }: { v?: Partial<Record<CampoPlanilha, string>> }) {
         <Campo rotulo="RC (quantidade)" name="quantidade" {...num} defaultValue={v?.quantidade} />
         <Campo rotulo="Retirada imediata após recebimento" name="retirada" {...num} placeholder="0 se não houver" defaultValue={v?.retirada} />
         <Campo rotulo="Valor Unitário (R$)" name="valorUnitario" {...num} defaultValue={v?.valorUnitario} />
-        <Campo rotulo="% Participação" name="participacao" {...num} maxLength={6} placeholder="100" defaultValue={v?.participacao} />
         <Campo rotulo="Fornecedor" name="fornecedor" maxLength={120} autoComplete="off" className="sm:col-span-2" defaultValue={v?.fornecedor} />
         <Campo rotulo="RC (nº da requisição)" name="rc" maxLength={20} autoComplete="off" dica="Se ainda não houver, pode completar depois."
           defaultValue={v?.rc} />
