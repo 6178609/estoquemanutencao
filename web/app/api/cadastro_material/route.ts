@@ -70,7 +70,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (p.get("planilha")) {
-    const ps = filtrarPedidos(await cad.lerPedidos(), {
+    const ps = filtrarPedidos(await cad.lerPedidos(true), {
       situacao: p.get("situacao") ?? "", mes: p.get("mes") ?? "", q: p.get("q") ?? "" });
     registrar(u.login, "exportacao", "cadastro_material.csv", { pedidos: ps.length });
     return new NextResponse(csvPedidos(ps), { headers: { "Content-Type": "text/csv; charset=utf-8",
