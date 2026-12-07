@@ -5,19 +5,19 @@ import { useState } from "react";
 
 import { Mensagem } from "@/components/Campos";
 import { BOTAO_COMPACTO } from "@/components/ui";
-import { type Destinatarios, type ItemEmail, mailto, MAX_LOTE, montarEmail, nomesUnicos, outlookWeb } from "@/lib/cadastroMaterial/email";
+import { type Destinatarios, type ItemEmail, mailto, MAX_LOTE, montarEmail, outlookWeb } from "@/lib/cadastroMaterial/email";
 
 import { baixar, useAcao } from "./Formularios";
 
-/** Um pedido que aguarda envio, com o que o e-mail usa e a foto a baixar. */
-export interface PedidoLote { id: string; sap: string; descricao: string; tag: string; foto: string; fotoArquivo: string; item: ItemEmail }
+/** Um pedido que aguarda envio, com o que o e-mail usa. */
+export interface PedidoLote { id: string; sap: string; descricao: string; tag: string; equipamento: string; utilizacao: string; item: ItemEmail }
 
 const LINK = "font-medium text-acao underline-offset-2 hover:underline";
 
 /**
- * Vários materiais num e-mail só (pedido do usuário, 06/12/2026): o PCM marca os pedidos que aguardam envio, abre um e-mail único
- * no Outlook na Web (resumo + um bloco por material) e baixa as fotos e UMA planilha com uma linha por pedido; depois marca
- * todos como enviados de uma vez.
+ * Envio por seleção (pedido do usuário, 06–07/12/2026; o único jeito de abrir o e-mail): o PCM marca os pedidos que aguardam envio,
+ * abre um e-mail único no Outlook na Web (Código, Equipamento e Utilização de cada um) e baixa UMA planilha com uma linha por
+ * pedido; sem foto. Depois marca todos como enviados de uma vez.
  */
 export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote[]; destinatarios: Destinatarios; ext: "xlsx" | "xlsm" }) {
   const [marcados, setMarcados] = useState<string[]>([]);
@@ -40,10 +40,7 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
     const arquivoPlanilha = n === 1 ? `Solicitacao_Inclusao_Almoxarifado_SAP_${escolhidos[0].sap.replace(/\D/g, "")}.${ext}` : `Solicitacao_Inclusao_Almoxarifado_${n}_itens_${dia}.${ext}`;
     const planilha = `/api/cadastro_material?${new URLSearchParams({ xlsx: ids.join(",") })}`;
     const email = montarEmail(escolhidos.map((p) => p.item), destinatarios);
-    // os downloads vêm antes da aba nova: com a página em foco o navegador mostra o aviso de "vários downloads"
-    // o mesmo SAP em dois pedidos: "_2" no nome, para o navegador não trocar por "(1)"
-    const nomes = nomesUnicos([...escolhidos.map((p) => p.fotoArquivo), arquivoPlanilha]);
-    escolhidos.forEach((p, k) => { if (p.foto) baixar(p.foto, nomes[k]); });
+    // o download vem antes da aba nova (com a página em foco o navegador não bloqueia)
     baixar(planilha, arquivoPlanilha);
     const web = outlookWeb(destinatarios, email);
     const aba = window.open(web, "_blank");
@@ -64,7 +61,7 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
     if (feitos === abriu.ids.length) { setAbriu(null); setMarcados([]); }
   };
 
-  // o .eml passa pela conferência: se não couber (fotos grandes demais) mostra o motivo em vez de baixar um arquivo com o erro
+  // o .eml passa pela conferência: em erro mostra o motivo em vez de baixar um arquivo com o erro
   const baixarEml = async (url: string) => {
     setErroEml("");
     try {
@@ -84,9 +81,9 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
     <section aria-labelledby="lote-titulo" className="space-y-3 rounded-cartao border border-borda bg-superficie p-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="lote-titulo" className="font-display text-[17px] font-medium">Enviar vários materiais num e-mail só</h2>
+          <h2 id="lote-titulo" className="font-display text-[17px] font-medium">Enviar e-mail de inclusão</h2>
           <p className="mt-0.5 text-[12.5px] text-texto-3">
-            Marque os pedidos que aguardam envio: sai um e-mail com o resumo e um bloco por material, as fotos e uma planilha com uma linha por item.
+            Selecione os materiais (um ou vários): sai um e-mail único com todos e uma planilha com uma linha por material.
           </p>
         </div>
         <label className="inline-flex min-h-11 items-center gap-2 text-[13px]">
@@ -102,7 +99,8 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
                 onChange={(e) => setMarcados((m) => (e.target.checked ? [...m, p.id] : m.filter((x) => x !== p.id)))} />
               <span className="min-w-0 text-[13px]">
                 <span className="num font-medium">SAP {p.sap}</span> · {p.descricao}
-                <span className="block text-[12px] text-texto-3">{p.tag}{p.foto ? "" : " · sem foto"}</span>
+                <span className="block text-[12px] text-texto-3">{p.tag}{p.equipamento ? ` – ${p.equipamento}` : ""}</span>
+                {p.utilizacao && <span className="block text-[12px] text-texto-3">Utilização: {p.utilizacao}</span>}
               </span>
             </label>
           </li>
@@ -110,7 +108,7 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
       </ul>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={!n || demais || !destinatarios.para.length} onClick={abrir} className={BOTAO_COMPACTO}
-          title="Abre um e-mail único no Outlook na Web (nova aba) e baixa as fotos e a planilha com todos os itens">
+          title="Abre um e-mail único no Outlook na Web (nova aba) e baixa a planilha com todos os materiais selecionados">
           <Mail className="size-3.5" /> Abrir e-mail no Outlook ({n})
         </button>
         {demais && <span className="text-[12px] text-[var(--selo-critico-texto)]">No máximo {MAX_LOTE} pedidos por e-mail ({n} marcados).</span>}
@@ -121,11 +119,11 @@ export function EnvioLote({ pedidos, destinatarios, ext }: { pedidos: PedidoLote
           <p>
             {abriu.abriu ? <>O Outlook na Web abriu o e-mail com {abriu.ids.length} item(ns) numa aba nova. </>
               : <>O navegador bloqueou a aba nova: <a href={abriu.web} target="_blank" rel="noopener noreferrer" className={LINK}>abrir o e-mail no Outlook na Web</a>. </>}
-            <b>As fotos e a planilha foram baixadas</b>: arraste-as da barra de downloads para o e-mail (ou “Anexar” → pasta Downloads).
-            {" "}Se faltar algum arquivo: <a href={abriu.planilha} download={abriu.arquivo} className={LINK}>baixar a planilha de novo</a>.
+            <b>A planilha com os {abriu.ids.length} material(is) foi baixada</b>: arraste-a da barra de downloads para o e-mail (ou “Anexar” → pasta Downloads).
+            {" "}Se não baixou: <a href={abriu.planilha} download={abriu.arquivo} className={LINK}>baixar a planilha de novo</a>.
             {" "}Outras opções: <a href={abriu.mailto} className={LINK}>abrir no programa de e-mail do PC</a> ou
             {" "}<a href={`/api/cadastro_material?${new URLSearchParams({ eml: abriu.ids.join(",") })}`} className={LINK}
-              onClick={(e) => { e.preventDefault(); void baixarEml(e.currentTarget.href); }}>baixar o e-mail já com os anexos (.eml)</a>.
+              onClick={(e) => { e.preventDefault(); void baixarEml(e.currentTarget.href); }}>baixar o e-mail já com a planilha (.eml)</a>.
           </p>
           <button type="button" disabled={a.ocupado} onClick={() => void marcarEnviados()} className={BOTAO_COMPACTO}>
             {a.ocupado ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} {abriu.ids.length === 1 ? "Marcar como enviado" : `Marcar os ${abriu.ids.length} como enviados`}

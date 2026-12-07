@@ -126,10 +126,8 @@ export async function POST(req: NextRequest) {
     const acao = s("acao");
     let aviso: string | undefined;
     // a auditoria de cada ação fica em lib/cadastroMaterial/dados.ts
-    if (acao === "lancar") {
-      if (!foto) throw new FonteErro("Anexe a foto do material.");
-      await cad.lancarPedido(papel, entrada, foto, por);
-    } else if (acao === "editar") await cad.editarPedido(papel, s("id"), entrada, foto, por);
+    if (acao === "lancar") await cad.lancarPedido(papel, entrada, foto, por); // foto opcional (pedido do usuário, 07/12/2026)
+    else if (acao === "editar") await cad.editarPedido(papel, s("id"), entrada, foto, por);
     else if (acao === "excluir") await cad.excluirPedido(papel, s("id"), por);
     else if (ETAPAS.includes(acao)) ({ aviso } = await cad.agir(papel, s("id"), acao as Acao, s("motivo"), por));
     else if (acao === "destinatarios") await cad.gravarDestinatarios(papel, { para: s("para"), cc: s("cc"), assunto: s("assunto"), aprovadores: s("aprovadores"), incluidores: s("incluidores") }, por);

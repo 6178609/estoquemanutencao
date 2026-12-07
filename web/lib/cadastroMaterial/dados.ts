@@ -9,7 +9,7 @@ import { LIMITE_DOCUMENTO, tipoDocumento } from "../dados/documentos";
 import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
-import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, itemEmail, mailto, MAX_LOTE, montarEmail, nomesUnicos, validarDestinatarios } from "./email";
+import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, itemEmail, mailto, MAX_LOTE, montarEmail, validarDestinatarios } from "./email";
 import { arquivoLote, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
@@ -129,11 +129,11 @@ async function camposValidos(e: EntradaPedido) {
 // ----------------------------------------------------------------------------
 // Lançar, editar e excluir (quem lançou)
 // ----------------------------------------------------------------------------
-export async function lancarPedido(p: Papel, e: EntradaPedido, foto: Anexo, por: string): Promise<string> {
+export async function lancarPedido(p: Papel, e: EntradaPedido, foto: Anexo | null, por: string): Promise<string> {
   if (!p.login) throw new FonteErro("Entre no site para lançar o pedido.");
   const c = await camposValidos(e);
   const id = novoId();
-  const f = await gravarFoto(id, foto);
+  const f = foto && foto.bytes?.length ? await gravarFoto(id, foto) : null;
   const em = agora();
   const ped: Pedido = {
     id, descricao: c.descricao, sap: c.sap, equipamento: { tag: c.tag, nome: c.nome }, observacao: c.observacao, foto: f,
@@ -145,7 +145,7 @@ export async function lancarPedido(p: Papel, e: EntradaPedido, foto: Anexo, por:
       return paraGravar(ped);
     } }, por);
   } catch (err) {
-    await apagarFoto(id, f.arquivo); // não fica foto sem pedido
+    if (f) await apagarFoto(id, f.arquivo); // não fica foto sem pedido
     throw err;
   }
   void registrar(por, "cadastro_material", id, { acao: "lancar" });
@@ -253,8 +253,6 @@ export const arquivoFoto = (sap: string, tipo: string) =>
   `Foto_material_SAP_${sap.replace(/\D/g, "")}.${tipo === "image/png" ? "png" : tipo === "image/webp" ? "webp" : "jpg"}`;
 
 export { MAX_LOTE };
-/** Até quanto de anexos (bytes brutos) cabe no .eml: em base64 cresce ~37% e a resposta da Vercel vai até ~4,5 MB. */
-export const MAX_ANEXOS_EML = 3_200_000;
 type Catalogo = (sap: string) => string | undefined;
 
 /** Os pedidos do lote, na ordem pedida (sem repetidos); só o PCM, e nenhum cancelado. */
@@ -301,31 +299,15 @@ async function montarPlanilha(peds: Pedido[], catalogo: Catalogo): Promise<{ byt
   return { bytes: planilhaInclusao(itens), arquivo: arquivoLote(peds, "xlsx"), tipo: TIPO_XLSX };
 }
 
-/** O rascunho .eml dos pedidos (com as fotos e a planilha em anexo) e o mailto: de reserva; só o PCM. */
+/** O rascunho .eml dos pedidos (com a planilha em anexo) e o mailto: de reserva; só o PCM. */
 export async function emailDosPedidos(p: Papel, ids: string[], catalogo: Catalogo = () => undefined): Promise<{ eml: string; mailto: string; arquivo: string }> {
   const peds = await pedidosDoLote(p, ids, "abre o e-mail");
   const d = await lerDestinatarios();
   const fichas = await fichasAtivos();
   const e = montarEmail(peds.map((x) => itemEmail(x, { catalogo: catalogo(x.sap), ativo: fichas.get(x.equipamento.tag) })), d);
-  // o tipo vem dos bytes conferidos (JPEG/PNG/WebP), não do texto guardado no cadastro; 4 fotos por vez, parando no limite do .eml
+  // sem foto (pedido do usuário, 07/12/2026): o e-mail leva só a planilha com todos os itens
   const pl = await montarPlanilha(peds, catalogo);
-  let total = pl.bytes.length;
-  const fotos: NonNullable<Awaited<ReturnType<typeof fotoDe>>>[] = [];
-  for (let k = 0; k < peds.length; k += 4) {
-    for (const f of await Promise.all(peds.slice(k, k + 4).map((x) => fotoDe(x, "pedido")))) {
-      if (!f) continue;
-      total += f.bytes.length;
-      if (total > MAX_ANEXOS_EML) {
-        throw new FonteErro(`As fotos e a planilha passam de ${(MAX_ANEXOS_EML / 1e6).toFixed(1).replace(".", ",")} MB e não cabem num .eml: use "Abrir e-mail no Outlook" e arraste os arquivos baixados, ou escolha menos pedidos.`);
-      }
-      fotos.push(f);
-    }
-  }
-  const nomes = nomesUnicos([...fotos.map((f) => arquivoFoto(f.sap, f.tipo)), pl.arquivo]);
-  const anexos: AnexoEmail[] = [
-    ...fotos.map((f, k) => ({ nome: nomes[k], tipo: f.tipo, bytes: f.bytes })),
-    { nome: nomes[fotos.length], tipo: pl.tipo, bytes: pl.bytes },
-  ];
+  const anexos: AnexoEmail[] = [{ nome: pl.arquivo, tipo: pl.tipo, bytes: pl.bytes }];
   const arquivo = peds.length === 1 ? `pedido_material_SAP_${peds[0].sap}.eml` : `pedidos_material_${peds.length}_itens.eml`;
   return { eml: eml(d, e, anexos), mailto: mailto(d, e), arquivo };
 }

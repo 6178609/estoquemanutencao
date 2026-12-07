@@ -193,7 +193,7 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     const e = await D.emailDosPedidos(PC, [id], () => "ROLAMENTO 6205 FICTÍCIO");
     expect(e.arquivo).toBe("pedido_material_SAP_9999901.eml");
     expect(e.eml).toContain("X-Unsent: 1");
-    expect(e.eml).toContain('Content-Disposition: attachment; filename="Foto_material_SAP_9999901.jpg"');
+    expect(e.eml).not.toContain("Foto_material"); // sem foto no e-mail (pedido do usuário, 07/12/2026)
     expect(e.eml).toContain('Content-Disposition: attachment; filename="Solicitacao_Inclusao_Almoxarifado_SAP_9999901.xlsx"');
     // a planilha preenchida só para o PCM
     await expect(D.planilhaDosPedidos(DONO, [id])).rejects.toThrow(/Só o PCM/);
@@ -221,8 +221,7 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     const id3 = await D.lancarPedido(DONO, ent({ sap: "9999908" }), { nome: "g.jpg", bytes: JPG(8) }, "Dono Teste");
     const lote = await D.emailDosPedidos(PC, [id2, id3, id3]);
     expect(lote.arquivo).toBe("pedidos_material_2_itens.eml");
-    expect(lote.eml).toContain('filename="Foto_material_SAP_9999907.jpg"');
-    expect(lote.eml).toContain('filename="Foto_material_SAP_9999908.jpg"');
+    expect(lote.eml).not.toContain("Foto_material");
     expect(lote.eml).toMatch(/filename="Solicitacao_Inclusao_Almoxarifado_2_itens_\d{4}-\d{2}-\d{2}\.xlsx"/);
     const pl = unzipSync((await D.planilhaDosPedidos(PC, [id2, id3])).bytes);
     const aba = strFromU8(pl["xl/worksheets/sheet1.xml"]);
@@ -251,7 +250,11 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     const PDF = new TextEncoder().encode("%PDF-1.4\n% teste\n");
     await expect(D.lancarPedido(DONO, ent(), { nome: "x.pdf", bytes: PDF }, "x")).rejects.toThrow(/JPEG, PNG ou WebP/);
     await expect(D.lancarPedido(DONO, ent(), { nome: "x.bin", bytes: new Uint8Array([7, 3, 1, 9, 4, 4, 2, 8]) }, "x")).rejects.toThrow(/JPEG, PNG ou WebP/);
-    await expect(D.lancarPedido(DONO, ent(), { nome: "vazio.jpg", bytes: new Uint8Array() }, "x")).rejects.toThrow(/JPEG, PNG ou WebP/);
+    // sem foto (ou arquivo vazio) o pedido é lançado assim mesmo: a foto é opcional (pedido do usuário, 07/12/2026)
+    const semFoto = await D.lancarPedido(DONO, ent({ sap: "9999911" }), null, "x");
+    expect((await D.lerPedidos()).find((p) => p.id === semFoto)?.foto).toBeNull();
+    const vazio = await D.lancarPedido(DONO, ent({ sap: "9999912" }), { nome: "vazio.jpg", bytes: new Uint8Array() }, "x");
+    expect((await D.lerPedidos()).find((p) => p.id === vazio)?.foto).toBeNull();
     const grande = new Uint8Array(4_000_001); grande.set(JPG());
     await expect(D.lancarPedido(DONO, ent(), { nome: "g.jpg", bytes: grande }, "x")).rejects.toThrow(/MB/);
     await expect(D.lancarPedido(DONO, ent({ tag: "EQ-NAO-EXISTE" }), { nome: "f.jpg", bytes: JPG() }, "x")).rejects.toThrow(/equipamento/);
