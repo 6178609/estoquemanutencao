@@ -101,6 +101,13 @@
   'wasm-unsafe-eval'); se a IA não carregar, recorte quadrado simples. As fotos que já existiam foram tratadas do mesmo jeito, por script
   local, direto no repositório de dados (originais no histórico de lá). Exibição: `Avatar` em `comum.tsx` (círculo, aro verde, `FOCO_FOTO`).
   A foto nunca vai para serviço de IA externo.
+- **Manutentores (sub-aba, pedido do usuário, 07/12/2026):** gestão dos manutentores pela IW47 × cadastro do Controle de HH (pelo NP,
+  `chaveNp`). Regras puras em `web/lib/agendaHh/manutentores.ts` (apontado líquido; estorno que zera ordem+operação sai da conta,
+  `semEstornados`; classe do tipo: Quebra = YM11/Emergencial, Preventiva = planejadas, Corretiva, Outros; utilização = apontado ÷
+  disponível; alertas: dia útil sem apontamento até ontem e até o último dia da IW47, mais horas que a jornada, apontamento em
+  férias/folga/ausência; NPs da IW47 sem cadastro), leitura `apontamentosIw47` em `lib/agendaHh/dados.ts`, tela
+  `app/(app)/agenda_hh/Manutentores.tsx` (filtros no endereço `mi`/`mf`/`mc`/`mtu`/`ma`, ficha `?mt=<id>` com gráfico diário × jornada,
+  equipamentos, apontamentos e CSV `celulaSegura`). Testes `testes/agendaHhManutentores.test.ts`; a demonstração usa os NPs da equipe fictícia.
 - Turnos da programação: 1º, Administrativo e 2º (pedido do usuário, 19/11/2026); no calendário o Administrativo fica numa
   faixa entre o 1º e o 2º turno (metade em cada); a planilha aceita "ADM", "1", "2o turno" etc. (`turnoDaCelula`).
 

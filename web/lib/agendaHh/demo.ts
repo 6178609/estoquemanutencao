@@ -38,7 +38,7 @@ export function agendaDemo(hoje: string): { tecnicos: Tecnico[]; programacoes: P
     return {
       id: `demo_t${i + 1}`,
       nome: `Técnico ${letra}`,
-      np: String(1000001 + i),
+      np: String(7_000_100 + i), // mesmos NPs da equipe fictícia da IW47 (lib/wcm/demo.ts): a sub-aba Manutentores cruza
       centro: CENTROS_SUGERIDOS[i % CENTROS_SUGERIDOS.length],
       area: AREAS[i % AREAS.length],
       turno: TURNOS_TECNICO[i % TURNOS_TECNICO.length],

@@ -10,7 +10,31 @@ const VISOES: [string, RegExp][] = [
   ["Cobertura", /Folha de rosto|Cobertura/],
   ["Calendário", /Dias no período/],
   ["Equipe", /mesmo cadastro\s+usado/],
+  ["Manutentores", /HH apontadas \(IW47\)/],
 ];
+
+test("controle de HH: painel e ficha dos manutentores pela IW47 (demonstração)", async ({ page }) => {
+  const erros = await entrarNaDemo(page);
+  await telaAbriu(page, "/agenda_hh?visao=Manutentores");
+  await expect(page.getByText("HH apontadas (IW47)")).toBeVisible();
+  const tabela = page.getByRole("table", { name: /Manutentores no período/ });
+  await expect(tabela).toBeVisible();
+  // ficha do primeiro manutentor: cadastro, gráfico diário, apontamentos e volta
+  await tabela.getByRole("link").first().click();
+  await expect(page.getByRole("link", { name: "Voltar ao painel" })).toBeVisible();
+  await expect(page.getByText("HH apontadas por dia × jornada")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Apontamentos \(\d+\)/ })).toBeVisible();
+  await page.getByRole("link", { name: "Voltar ao painel" }).click();
+  await expect(tabela).toBeVisible();
+  // filtro de turno vai para o endereço
+  const turno = page.getByLabel("Turno");
+  const opcoes = await turno.locator("option").allTextContents();
+  if (opcoes.length > 1) {
+    await turno.selectOption({ index: 1 });
+    await expect(page).toHaveURL(/mtu=/);
+  }
+  expect(erros).toEqual([]);
+});
 
 test("controle de HH: abre e troca as sub-abas (demonstração)", async ({ page }) => {
   const erros = await entrarNaDemo(page);

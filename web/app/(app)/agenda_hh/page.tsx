@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { AbasVisao } from "@/components/PaginaWcm";
 import { Cabecalho, Pagina } from "@/components/ui";
-import { lerAgendaHh, listaEquipamentos } from "@/lib/agendaHh/dados";
+import { apontamentosIw47, lerAgendaHh, listaEquipamentos } from "@/lib/agendaHh/dados";
 import { hojeIso } from "@/lib/agendaHh/regras";
 import { podeEditar } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
@@ -15,12 +15,13 @@ import { Cobertura } from "./Cobertura";
 import { Comparativo } from "./Comparativo";
 import { Equipe } from "./Equipe";
 import { Horas } from "./Horas";
+import { Manutentores } from "./Manutentores";
 import { Programacao } from "./Programacao";
 
 export const metadata: Metadata = { title: "Controle de HH" };
 export const dynamic = "force-dynamic";
 
-const VISOES = ["Horas disponíveis", "Programação", "Comparativo", "Cobertura", "Calendário", "Equipe"];
+const VISOES = ["Horas disponíveis", "Programação", "Comparativo", "Cobertura", "Calendário", "Equipe", "Manutentores"];
 
 /**
  * Controle de HH (recriação do app "Controle de HH | PCM"): horas disponíveis dos técnicos, programação de serviços,
@@ -34,7 +35,8 @@ export default async function ControleHh(props: { searchParams: Promise<Record<s
   const visao = VISOES.includes(param(params, "visao")) ? param(params, "visao") : VISOES[0];
   const edita = podeEditar(u) && !u.demo;
   const precisaEquip = edita && (visao === "Programação" || visao === "Calendário");
-  const [{ tecnicos, programacoes }, equipamentos] = await Promise.all([lerAgendaHh(), precisaEquip ? listaEquipamentos() : Promise.resolve([])]);
+  const [{ tecnicos, programacoes }, equipamentos, iw47] = await Promise.all([lerAgendaHh(), precisaEquip ? listaEquipamentos() : Promise.resolve([]),
+    visao === "Manutentores" ? apontamentosIw47() : Promise.resolve(null)]);
   const hoje = hojeIso();
 
   return (
@@ -54,6 +56,7 @@ export default async function ControleHh(props: { searchParams: Promise<Record<s
         {visao === "Comparativo" && <Comparativo tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} />}
         {visao === "Cobertura" && <Cobertura tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} />}
         {visao === "Equipe" && <Equipe params={params} edita={edita} />}
+        {iw47 && <Manutentores tecnicos={tecnicos} programacoes={programacoes} {...iw47} hoje={hoje} params={params} />}
         {visao === "Calendário" && <CalendarioEditavel tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} edita={edita} equipamentos={equipamentos} />}
       </div>
     </Pagina>
