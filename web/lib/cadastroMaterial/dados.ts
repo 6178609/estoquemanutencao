@@ -10,7 +10,7 @@ import { comPecasDaRegra } from "../dados/regrasVinculo";
 import { fonte, FonteErro } from "../dados/fonte";
 import { bases } from "../wcm/dados";
 import { type AnexoEmail, ARQ_EMAIL, CHAVE_EMAIL, type Destinatarios, type FichaAtivo, destinatariosDe, eml, itemEmail, mailto, MAX_LOTE, montarEmail, validarDestinatarios } from "./email";
-import { arquivoLote, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
+import { arquivoLote, comParticipacao, MODELO_PLANILHA, planilhaInclusao, preencherModelo, TIPO_XLSM, TIPO_XLSX } from "./planilha";
 import {
   type Acao, AG_ENVIO, ARQ_PEDIDOS, bloqueioDeAcao, type EntradaPedido, type Foto, type Papel, type Pedido, pedidoDe, pedidosDe,
   paraGravar, podeAbrirEmail, podeEditar, proximaSituacao, solicitanteDe, validarEntrada,
@@ -287,7 +287,8 @@ async function lerModelo(): Promise<Uint8Array | null> {
 
 /** O modelo original preenchido (.xlsm); sem o modelo (ou com ele ilegível), a planilha simples (.xlsx). */
 async function montarPlanilha(peds: Pedido[], catalogo: Catalogo): Promise<{ bytes: Uint8Array; arquivo: string; tipo: string }> {
-  const itens = peds.map((ped) => ({ p: ped, catalogo: catalogo(ped.sap), solicitante: solicitanteDe(ped) }));
+  // % Participação calculada sobre os pedidos selecionados (pedido do usuário, 07/12/2026)
+  const itens = comParticipacao(peds.map((ped) => ({ p: ped, catalogo: catalogo(ped.sap), solicitante: solicitanteDe(ped) })));
   const modelo = await lerModelo();
   if (modelo) {
     try {

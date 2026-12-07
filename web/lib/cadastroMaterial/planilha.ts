@@ -36,9 +36,31 @@ export function linhaPlanilha(p: Pedido, o: { catalogo?: string; solicitante: st
   ];
 }
 
-/** As colunas do modelo que ainda ficam vazias com os dados do pedido (nome do cabeçalho; "RC" da coluna U = "RC (nº)"). */
+/** Índice da coluna "% Participação": calculada no envio (`comParticipacao`), não digitada. */
+const COL_PARTICIPACAO = 17;
+
+/**
+ * As colunas do modelo que ainda ficam vazias com os dados do pedido (nome do cabeçalho; "RC" da coluna U = "RC (nº)"). A % de
+ * participação não conta: sai sozinha ao montar a planilha dos pedidos selecionados.
+ */
 export function colunasVazias(p: Pedido, o: { catalogo?: string; solicitante: string }): string[] {
-  return linhaPlanilha(p, o).flatMap((v, i) => (v === "" || v == null ? [i === 19 ? "RC (nº)" : COLUNAS_PLANILHA[i].trim()] : []));
+  return linhaPlanilha(p, o).flatMap((v, i) => (i !== COL_PARTICIPACAO && (v === "" || v == null) ? [i === 19 ? "RC (nº)" : COLUNAS_PLANILHA[i].trim()] : []));
+}
+
+/**
+ * % Participação calculada (pedido do usuário, 07/12/2026): quanto o Valor Total (quantidade × valor unitário) de cada material
+ * representa no total dos pedidos selecionados para o mesmo e-mail/planilha; a soma fecha 100% (a diferença do arredondamento vai
+ * para o maior item). Sem valor total (ou total geral zero) a célula fica vazia.
+ */
+export function comParticipacao<T extends { p: Pedido }>(itens: T[]): T[] {
+  const totais = itens.map(({ p }) => (p.planilha.quantidade != null && p.planilha.valorUnitario != null ? p.planilha.quantidade * p.planilha.valorUnitario : null));
+  const soma = totais.reduce<number>((a, v) => a + (v ?? 0), 0);
+  if (!(soma > 0)) return itens.map((it) => ({ ...it, p: { ...it.p, planilha: { ...it.p.planilha, participacao: null } } }));
+  const pct = totais.map((v) => (v == null ? null : Math.round((v / soma) * 1e6) / 1e4));
+  const maior = totais.reduce<number>((m, v, i) => ((v ?? -1) > (totais[m] ?? -1) ? i : m), 0);
+  const resto = Math.round((100 - pct.reduce<number>((a, v) => a + (v ?? 0), 0)) * 1e4) / 1e4;
+  if (pct[maior] != null) pct[maior] = Math.round((pct[maior]! + resto) * 1e4) / 1e4;
+  return itens.map((it, i) => ({ ...it, p: { ...it.p, planilha: { ...it.p.planilha, participacao: pct[i] } } }));
 }
 
 /** O arquivo .xlsx do pedido. */

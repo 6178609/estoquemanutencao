@@ -437,6 +437,19 @@ describe("cadastro de material: e-mail (puro)", () => {
 });
 
 describe("cadastro de material: planilha de inclusão", () => {
+  it("% Participação calculada pelo valor total dos materiais selecionados (fecha 100%)", () => {
+    const pl = (quantidade: number | null, valorUnitario: number | null) => ({ ...R.PLANILHA_VAZIA, quantidade, valorUnitario, participacao: 5 });
+    const pct = (xs: R.Pedido[]) => P.comParticipacao(xs.map((p) => ({ p }))).map((x) => x.p.planilha.participacao);
+    expect(pct([ped({ planilha: pl(3, 10) }), ped({ planilha: pl(7, 10) })])).toEqual([30, 70]);
+    expect(pct([ped({ planilha: pl(1, 50) })])).toEqual([100]);
+    const tres = pct([ped({ planilha: pl(1, 1) }), ped({ planilha: pl(1, 1) }), ped({ planilha: pl(1, 1) })]);
+    expect(tres.reduce((a, v) => a! + v!, 0)).toBeCloseTo(100, 6);
+    // sem valor: vazio, e não entra na conta dos outros; nenhum valor = todos vazios (o digitado antes é ignorado)
+    expect(pct([ped({ planilha: pl(2, 10) }), ped({ planilha: pl(null, 5) })])).toEqual([100, null]);
+    expect(pct([ped({ planilha: pl(null, null) })])).toEqual([null]);
+    // a coluna não aparece como "faltando" no cartão
+    expect(P.colunasVazias(ped({ planilha: pl(1, 1) }), { solicitante: "x" })).not.toContain("% Participação");
+  });
   it("números do jeito brasileiro e validação dos campos", () => {
     expect(R.numeroBr("1.368,52")).toBe(1368.52);
     expect(R.numeroBr("1368.52")).toBe(1368.52);
@@ -479,7 +492,7 @@ describe("cadastro de material: planilha de inclusão", () => {
     const vazio = ped({});
     expect(P.colunasVazias(vazio, { solicitante: "Fulano Fictício" })).toEqual(["umb", "Condição", "Vida utíl", "Previsão de consumo ?",
       "Classificação", "Condição", "Status", "Ponto Reabastecimento", "RC", "Retirada imediata após recebimento", "Valor da Retirada",
-      "Valor Unitario", "Valor Total", "Fornecedor", "% Participação", "RC (nº)"]);
+      "Valor Unitario", "Valor Total", "Fornecedor", "RC (nº)"]);
     const cheio = ped({ planilha: { um: "un", quantidade: 2, ponto: 1, retirada: 0, valorUnitario: 10, fornecedor: "Fornecedor Fictício",
       classificacao: "Mecânico", origem: "Importado", status: "Comum", previsao: "N", vidaUtil: "6 meses", participacao: 100,
       condicao: "Item Novo", rc: "0012345678" } });
