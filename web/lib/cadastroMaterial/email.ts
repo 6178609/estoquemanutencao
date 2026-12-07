@@ -9,15 +9,32 @@ import type { DadosPlanilha, Pedido } from "./regras";
  */
 
 export const ARQ_EMAIL = "cadastro_material_email.json";
-/** O cadastro guarda tudo numa chave só: { config: { para, cc, assunto } }. */
+/** O cadastro guarda tudo numa chave só: { config: { para, cc, assunto, aprovadores, incluidores } }. */
 export const CHAVE_EMAIL = "config";
 export const ASSUNTO_PADRAO = "MATERIAL IMPRODUTIVO - INCLUSÃO DE MATERIAL NO ALMOXARIFADO";
 export const MAX_DESTINATARIOS = 40;
 
-export interface Destinatarios { para: string[]; cc: string[]; assunto: string }
+/**
+ * `aprovadores` (quem aprova o material) e `incluidores` (quem inclui depois da aprovação) são os nomes citados com "@" no texto
+ * (pedido do usuário, 07/12/2026); opcionais, guardados só no repositório de dados.
+ */
+export interface Destinatarios { para: string[]; cc: string[]; assunto: string; aprovadores?: string[]; incluidores?: string[] }
+export const MAX_NOMES = 10;
 
 const EMAIL = /^[A-Za-z0-9._%+\-']{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}$/;
 const semControle = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+/** Nomes para o "@" (um por linha, vírgula ou ponto e vírgula; sem "@" repetido e sem e-mail). */
+export function lerNomes(v: unknown): string[] {
+  const lista = Array.isArray(v) ? v.map(String) : String(v ?? "").split(/[;,\n\r]+/);
+  const vistos = new Set<string>();
+  const out: string[] = [];
+  for (const x of lista) {
+    const n = semControle(x, 80).replace(/^@+/, "").replace(/[<>]/g, "").trim();
+    if (!n || n.includes("@") || vistos.has(n.toLowerCase())) continue;
+    vistos.add(n.toLowerCase()); out.push(n);
+  }
+  return out.slice(0, MAX_NOMES);
+}
 
 /** Separa os e-mails de um texto (vírgula, ponto e vírgula, espaço ou linha; "Nome <a@b.com>" vale). */
 export function lerEmails(texto: string): { emails: string[]; invalidos: string[] } {
@@ -38,18 +55,20 @@ export function destinatariosDe(cadastro: Record<string, unknown>): Destinatario
   const v = cadastro[CHAVE_EMAIL];
   const cad: Record<string, unknown> = v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
   const lista = (v: unknown) => (Array.isArray(v) ? v : []).map(String).filter((e) => EMAIL.test(e)).slice(0, MAX_DESTINATARIOS);
-  return { para: lista(cad.para), cc: lista(cad.cc), assunto: semControle(cad.assunto, 150) || ASSUNTO_PADRAO };
+  return { para: lista(cad.para), cc: lista(cad.cc), assunto: semControle(cad.assunto, 150) || ASSUNTO_PADRAO,
+    aprovadores: lerNomes(cad.aprovadores), incluidores: lerNomes(cad.incluidores) };
 }
 
 /** Confere o que o PCM digitou na aba. */
-export function validarDestinatarios(e: { para: string; cc: string; assunto: string }): { erro: string } | { dados: Destinatarios } {
+export function validarDestinatarios(e: { para: string; cc: string; assunto: string; aprovadores?: string; incluidores?: string }): { erro: string } | { dados: Destinatarios } {
   const para = lerEmails(e.para), cc = lerEmails(e.cc);
   const ruins = [...para.invalidos, ...cc.invalidos];
   if (ruins.length) return { erro: `E-mail inválido: ${ruins.slice(0, 3).join(", ")}.` };
   if (!para.emails.length) return { erro: "Informe ao menos um e-mail em “Para”." };
   if (para.emails.length > MAX_DESTINATARIOS || cc.emails.length > MAX_DESTINATARIOS) return { erro: `Até ${MAX_DESTINATARIOS} e-mails em cada campo.` };
   const cco = cc.emails.filter((x) => !para.emails.some((y) => y.toLowerCase() === x.toLowerCase()));
-  return { dados: { para: para.emails, cc: cco, assunto: semControle(e.assunto, 150) || ASSUNTO_PADRAO } };
+  return { dados: { para: para.emails, cc: cco, assunto: semControle(e.assunto, 150) || ASSUNTO_PADRAO,
+    aprovadores: lerNomes(e.aprovadores), incluidores: lerNomes(e.incluidores) } };
 }
 
 /** Dados do equipamento no IH08 que entram no e-mail (todos opcionais). */
@@ -70,81 +89,72 @@ export const itemEmail = (p: Pedido, o: { catalogo?: string; ativo?: FichaAtivo 
   observacao: p.observacao, planilha: p.planilha, foto: !!p.foto,
 });
 
-const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const qtd = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 const juntar = (partes: (string | false | undefined | null)[], sep = " · ") => partes.filter((x): x is string => !!x && !!x.trim()).join(sep);
 
-/** As linhas de um item (rótulo, valor), só com o que foi informado. */
-function linhasItem(i: ItemEmail): [string, string][] {
-  const d = i.planilha, a = i.ativo ?? {};
-  const total = d.quantidade != null && d.valorUnitario != null ? d.quantidade * d.valorUnitario : null;
-  const um = d.um.toUpperCase();
-  const linhas: [string, string][] = [
-    ["Aplicação", juntar([i.equipamento ? `${i.tag} – ${i.equipamento}` : i.tag, a.local && `Local ${a.local}`,
-      a.centroCusto && `CC ${a.centroCusto}`, a.abc && `ABC ${a.abc}`])],
-    ["Compra (RC)", juntar([d.quantidade != null && `${qtd(d.quantidade)}${um ? ` ${um}` : ""}`,
-      d.valorUnitario != null && `${moeda(d.valorUnitario)} un.`, total != null && `total ${moeda(total)}`, d.rc && `RC nº ${d.rc}`])],
-    ["Estoque", juntar([d.ponto != null && `ponto de reabastecimento ${qtd(d.ponto)}`,
-      d.retirada != null && d.retirada > 0 && `retirada imediata ${qtd(d.retirada)}`, d.vidaUtil && `vida útil ${d.vidaUtil}`,
-      d.previsao && `previsão de consumo ${d.previsao === "S" ? "sim" : "não"}`])],
-    ["Classificação", juntar([d.classificacao, d.status, d.origem, d.condicao, d.fornecedor && `fornecedor ${d.fornecedor}`])],
-    ["Observação", i.observacao.trim()],
-  ];
-  return linhas.filter(([, v]) => v);
+/** "@A", "@A e @B", "@A, @B e @C". */
+const citar = (nomes: string[]) => {
+  const c = nomes.map((n) => `@${n}`);
+  return c.length <= 1 ? (c[0] ?? "") : `${c.slice(0, -1).join(", ")} e ${c[c.length - 1]}`;
+};
+
+/** Grupos pelo Status da planilha (Estratégico, Comum); sem status = "MATERIAL"/"MATERIAIS". Mantém a ordem dos itens. */
+function grupos(itens: ItemEmail[]): { titulo: string; itens: ItemEmail[] }[] {
+  const mapa = new Map<string, ItemEmail[]>();
+  for (const i of itens) {
+    const st = i.planilha.status.trim();
+    mapa.set(st, [...(mapa.get(st) ?? []), i]);
+  }
+  const lista = [...mapa.entries()];
+  return lista.map(([st, its]) => ({
+    titulo: st ? `MATERIA${its.length > 1 ? "IS" : "L"} ${st.toUpperCase()}${its.length > 1 ? "S" : ""}` : its.length > 1 ? "MATERIAIS" : "MATERIAL",
+    itens: its,
+  }));
 }
 
 /**
- * Assunto e corpo do e-mail de inclusão (pedido do usuário, 06/12/2026: objetivo e gerencial, vários materiais num e-mail só,
- * sem assinatura e sem os dados da solicitação): abertura, resumo (itens, equipamentos, valor estimado, anexos), um bloco curto
- * por material e o próximo passo. A assinatura fica por conta do Outlook.
+ * Assunto e corpo do e-mail de inclusão. Padrão do usuário (07/12/2026): "Prezados, Bom Dia!", o pedido de aprovação citando
+ * quem aprova (@), o pedido de inclusão citando quem inclui depois (@) e, por material, só o básico: Código, Equipamento e
+ * Utilização, agrupados pelo Status (ex.: MATERIAL ESTRATÉGICO). Os detalhes vão na planilha anexa; a assinatura, no Outlook.
  */
 export function montarEmail(itens: ItemEmail[], d: Destinatarios): DadosEmail {
   const n = itens.length;
   const saps = itens.map((i) => i.sap);
   const assunto = n === 1 ? `${d.assunto} - SAP ${saps[0]}`
     : `${d.assunto} - ${n} ITENS - SAP ${saps.slice(0, 6).join(", ")}${n > 6 ? ` e mais ${n - 6}` : ""}`;
-  const totais = itens.map((i) => (i.planilha.quantidade != null && i.planilha.valorUnitario != null ? i.planilha.quantidade * i.planilha.valorUnitario : null));
-  const comValor = totais.filter((v): v is number => v != null);
-  const equipamentos = [...new Set(itens.map((i) => i.tag))];
-  const fotos = itens.filter((i) => i.foto).length;
-  const anexos = juntar([`planilha “Solicitação de Inclusão” (${n === 1 ? "1 linha" : `${n} linhas, uma por item`})`,
-    fotos > 0 && (fotos === 1 ? "foto do material" : `${fotos} fotos (nome com o código SAP)`)], " e ");
-  const resumo: [string, string][] = [
-    ["Itens", String(n)],
-    ["Equipamentos", equipamentos.slice(0, 8).join(", ") + (equipamentos.length > 8 ? ` e mais ${equipamentos.length - 8}` : "")],
-    ...(comValor.length ? [["Valor estimado", `${moeda(comValor.reduce((a, b) => a + b, 0))}${comValor.length < n ? ` (${comValor.length} de ${n} itens com valor)` : ""}`] as [string, string]] : []),
-    ["Anexos", anexos],
-  ];
+  const aprov = d.aprovadores ?? [], incl = d.incluidores ?? [];
+  const itensTxt = n === 1 ? "do item abaixo" : `dos ${n} itens abaixo`;
+  const abertura = "Prezados, Bom Dia!";
+  const p1 = aprov.length
+    ? `${citar(aprov)}, gostaria de solicitar a inclusão ${itensTxt}. Dessa forma, por gentileza, realize a aprovação do material para ser incluído.`
+    : `Gostaria de solicitar a inclusão ${itensTxt}. Dessa forma, por gentileza, realizem a aprovação do material para ser incluído.`;
+  const p2 = incl.length
+    ? `${citar(incl)}, após aprovação, gostaria de seguirmos com a inclusão do material.`
+    : "Após aprovação, gostaria de seguirmos com a inclusão do material.";
   const nome = (i: ItemEmail) => (i.catalogo || i.descricao).toUpperCase();
-  const abertura = "Prezados,";
-  const intro = n === 1
-    ? `Solicitamos a inclusão do material abaixo no almoxarifado como material improdutivo de manutenção.`
-    : `Solicitamos a inclusão dos ${n} materiais abaixo no almoxarifado como material improdutivo de manutenção.`;
-  const fecho = `Pedimos a confirmação da inclusão${n > 1 ? " de cada item" : ""} (código e endereço de armazenagem) e o retorno em caso de pendência.`;
-  const titulo = (i: ItemEmail, k: number) => `${n > 1 ? `${k + 1}) ` : ""}SAP ${i.sap} – ${nome(i)}`;
-  const texto = [abertura, "", intro, "", "RESUMO", ...resumo.map(([k, v]) => `• ${k}: ${v}`), "",
-    n === 1 ? "MATERIAL" : "MATERIAIS",
-    ...itens.flatMap((i, k) => [titulo(i, k), ...linhasItem(i).map(([r, v]) => `   • ${r}: ${v}`), ""]),
-    fecho].join("\r\n");
-  const compacto = [abertura, "", intro, "", ...resumo.map(([k, v]) => `${k}: ${v}`), "",
-    ...itens.map((i, k) => juntar([titulo(i, k), i.tag, i.planilha.quantidade != null && `RC ${qtd(i.planilha.quantidade)} ${i.planilha.um.toUpperCase()}`.trim()], " | ")),
-    "", "Detalhes de cada item na planilha anexa.", fecho].join("\r\n");
+  const codigo = (i: ItemEmail) => `${i.sap}${nome(i) ? ` – ${nome(i)}` : ""}`;
+  const equipamento = (i: ItemEmail) => (i.equipamento ? `${i.tag} – ${i.equipamento}` : i.tag);
+  const utilizacao = (i: ItemEmail) => i.observacao.trim();
+  const gs = grupos(itens);
+  const bloco = (curto: boolean) => gs.flatMap((g) => [g.titulo, ...g.itens.flatMap((i) => {
+    const u = utilizacao(i);
+    const letras = Array.from(u); // sem partir um caractere (emoji)
+    const uc = curto && letras.length > 80 ? `${letras.slice(0, 79).join("")}…` : u;
+    return curto
+      ? [juntar([`• Código: ${i.sap}`, `Equipamento: ${i.tag}`, uc && `Utilização: ${uc}`], " | ")]
+      : [`• Código: ${codigo(i)}`, `   Equipamento: ${equipamento(i)}`, ...(u ? [`   Utilização: ${u}`] : [])];
+  }), ""]);
+  const texto = [abertura, "", p1, "", p2, "", ...bloco(false)].join("\r\n").trimEnd();
+  const compacto = [abertura, "", p1, "", p2, "", ...bloco(true), "Detalhes de cada item na planilha anexa."].join("\r\n");
   const h = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const td = "padding:5px 9px;border:1px solid #d0d7d3;vertical-align:top";
   const th = `${td};background:#0f5132;color:#ffffff;text-align:left`;
-  const cab = (t: string) => `<p style="margin:16px 0 6px;font-weight:bold;color:#0f5132">${h(t)}</p>`;
   const html = `<!doctype html><html><body style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1f2937">`
-    + `<p>${h(abertura)}</p><p>${h(intro)}</p>`
-    + cab("RESUMO") + `<table style="border-collapse:collapse">${resumo.map(([k, v]) => `<tr><td style="${td};background:#eef4f0;font-weight:bold">${h(k)}</td><td style="${td}">${h(v)}</td></tr>`).join("")}</table>`
-    + cab(n === 1 ? "MATERIAL" : "MATERIAIS")
-    + `<table style="border-collapse:collapse"><tr>${["#", "SAP", "Descrição", "Aplicação", "Compra (RC)", "Classificação"].map((x) => `<th style="${th}">${x}</th>`).join("")}</tr>`
-    + itens.map((i, k) => {
-      const l = new Map(linhasItem(i));
-      const obs = l.get("Observação");
-      return `<tr><td style="${td}">${k + 1}</td><td style="${td}">${h(i.sap)}</td><td style="${td}">${h(nome(i))}${obs ? `<br><i>${h(obs)}</i>` : ""}</td>`
-        + `<td style="${td}">${h(l.get("Aplicação") ?? "")}</td><td style="${td}">${h(l.get("Compra (RC)") ?? "")}</td><td style="${td}">${h(l.get("Classificação") ?? "")}</td></tr>`;
-    }).join("") + `</table>`
-    + `<p style="margin-top:16px">${h(fecho)}</p></body></html>`;
+    + `<p>${h(abertura)}</p><p>${h(p1)}</p><p>${h(p2)}</p>`
+    + gs.map((g) => `<p style="margin:16px 0 6px;font-weight:bold;color:#0f5132">${h(g.titulo)}</p>`
+      + `<table style="border-collapse:collapse"><tr>${["Código", "Equipamento", "Utilização"].map((x) => `<th style="${th}">${x}</th>`).join("")}</tr>`
+      + g.itens.map((i) => `<tr><td style="${td}">${h(codigo(i))}</td><td style="${td}">${h(equipamento(i))}</td><td style="${td}">${h(utilizacao(i))}</td></tr>`).join("")
+      + `</table>`).join("")
+    + `</body></html>`;
   return { assunto, texto, compacto, html };
 }
 

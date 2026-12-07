@@ -240,7 +240,7 @@ export async function lerDestinatarios(): Promise<Destinatarios> {
 }
 
 /** Só o PCM grava os destinatários e o assunto padrão. */
-export async function gravarDestinatarios(p: Papel, e: { para: string; cc: string; assunto: string }, por: string): Promise<void> {
+export async function gravarDestinatarios(p: Papel, e: { para: string; cc: string; assunto: string; aprovadores?: string; incluidores?: string }, por: string): Promise<void> {
   if (!p.pcm) throw new FonteErro("Só o PCM altera os destinatários do e-mail.");
   const v = validarDestinatarios(e);
   if ("erro" in v) throw new FonteErro(v.erro);

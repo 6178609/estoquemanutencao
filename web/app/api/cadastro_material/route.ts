@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
     } else if (acao === "editar") await cad.editarPedido(papel, s("id"), entrada, foto, por);
     else if (acao === "excluir") await cad.excluirPedido(papel, s("id"), por);
     else if (ETAPAS.includes(acao)) ({ aviso } = await cad.agir(papel, s("id"), acao as Acao, s("motivo"), por));
-    else if (acao === "destinatarios") await cad.gravarDestinatarios(papel, { para: s("para"), cc: s("cc"), assunto: s("assunto") }, por);
+    else if (acao === "destinatarios") await cad.gravarDestinatarios(papel, { para: s("para"), cc: s("cc"), assunto: s("assunto"), aprovadores: s("aprovadores"), incluidores: s("incluidores") }, por);
     else return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });
     return NextResponse.json(aviso ? { ok: true, aviso } : { ok: true });
   } catch (e) {

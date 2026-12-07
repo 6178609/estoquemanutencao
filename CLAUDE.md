@@ -53,10 +53,11 @@
   rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
   (`outlook.office.com/mail/deeplink/compose?mailtouri=<mailto completo>`: os parâmetros soltos não levam o Cc; pedido do usuário,
   06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
-  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" (vários: "- N ITENS - SAP a, b… e mais k") e o **texto gerencial** (pedido do usuário,
-  06/12/2026: sem assinatura e sem "dados da solicitação"/solicitante/data/link): abertura, RESUMO (itens, equipamentos, valor estimado,
-  anexos), um bloco por material (`1) SAP x – nome` + Aplicação/Compra (RC)/Estoque/Classificação/Observação, só o que está preenchido) e o
-  pedido de confirmação; versão compacta (uma linha por item) quando o link passa do limite. **Vários materiais num e-mail só** (mesmo
+  INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" (vários: "- N ITENS - SAP a, b… e mais k") e o **texto no padrão do usuário** (07/12/2026): "Prezados, Bom Dia!", "@aprovador, gostaria de solicitar a inclusão dos itens abaixo.
+  Dessa forma, por gentileza, realize a aprovação do material para ser incluído.", "@incluidores, após aprovação, gostaria de seguirmos com a
+  inclusão do material." e, por material, só Código, Equipamento e Utilização (= observação do pedido), agrupados pelo Status (ex.: "MATERIAL
+  ESTRATÉGICO"); os nomes do "@" são campos da aba ("Quem aprova" / "Quem inclui após a aprovação", `aprovadores`/`incluidores`, só no
+  repositório de dados; vazios = o mesmo texto sem "@"); versão compacta (uma linha por item) quando o link passa do limite. **Vários materiais num e-mail só** (mesmo
   pedido): bloco "Enviar vários materiais num e-mail só" (`EnvioLote.tsx`) marca os pedidos aguardando envio, abre um e-mail, baixa as fotos
   e UMA planilha com uma linha por pedido (`?xlsx=id1,id2`, `?eml=id1,id2`, até `MAX_LOTE` = 50, `pedidosDoLote`) e "Marcar os N como
   enviados". O link do Outlook na Web não leva anexo: o clique baixa a foto (`&baixar=1`, nome padrão) e a planilha

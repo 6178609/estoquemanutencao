@@ -322,7 +322,8 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
 }
 
 /** Destinatários e assunto padrão do e-mail (só o PCM vê e grava). */
-export function EditorDestinatarios({ para, cc, assunto }: { para: string; cc: string; assunto: string }) {
+export function EditorDestinatarios({ para, cc, assunto, aprovadores = "", incluidores = "" }:
+  { para: string; cc: string; assunto: string; aprovadores?: string; incluidores?: string }) {
   const a = useAcao();
   const [aberto, setAberto] = useState(!para);
   const id = useId();
@@ -355,6 +356,10 @@ export function EditorDestinatarios({ para, cc, assunto }: { para: string; cc: s
         <span className="mb-1.5 block text-[13px] font-semibold text-texto">Cc</span>
         <textarea name="cc" rows={3} defaultValue={cc} spellCheck={false} className={`${ENTRADA} h-auto py-2`} />
       </label>
+      <Campo rotulo="Quem aprova o material (citado com @)" name="aprovadores" defaultValue={aprovadores} maxLength={400}
+        dica="Nome como aparece no Outlook; vários separados por ponto e vírgula. Entra em “@Nome, gostaria de solicitar a inclusão…”." />
+      <Campo rotulo="Quem inclui após a aprovação (citado com @)" name="incluidores" defaultValue={incluidores} maxLength={400}
+        dica="Entra em “@Nome e @Nome, após aprovação, gostaria de seguirmos com a inclusão do material.”" />
       <Campo rotulo="Assunto padrão" name="assunto" defaultValue={assunto} maxLength={150} dica="O número SAP do pedido é acrescentado no fim." />
       {a.erro && <Mensagem>{a.erro}</Mensagem>}
       <div className="flex flex-wrap gap-2">
