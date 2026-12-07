@@ -199,8 +199,7 @@ async function Detalhe({ visao, c, atual, anterior, serie, rotMes }: {
     );
   }
   // Pontos de atenção
-  const d = await dados(c);
-  const campoEq = await campoDoEquipamento(c);
+  const [d, campoEq] = await Promise.all([dados(c), campoDoEquipamento(c)]);
   const q = ind.quebras(d).filter((x) => x.data! >= c.f.ini && x.data! <= c.f.fim && x.equipChave);
   const porEq = new Map<string, { nome: string; quebras: number; reinc: number }>();
   for (const x of q) { const e = porEq.get(x.equipChave) ?? { nome: x.objeto || x.equipChave, quebras: 0, reinc: 0 }; e.quebras++; if (x.reincidente) e.reinc++; porEq.set(x.equipChave, e); }

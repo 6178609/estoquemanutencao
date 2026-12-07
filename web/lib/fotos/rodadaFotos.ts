@@ -282,8 +282,7 @@ export async function resumoFotosAutomaticas(): Promise<ResumoFotos> {
 
 async function calcularResumoFotos(): Promise<ResumoFotos> {
   const cfgs = configuracoesBusca();
-  const d = await carregarDados();
-  const cadMat = await lerCadastro("cadastro_materiais.json");
+  const [d, cadMat] = await Promise.all([carregarDados(), lerCadastro("cadastro_materiais.json")]);
   const base = (material: string) => ({
     material,
     propria: fotosDoCadastro(cadMat[material] as { foto?: unknown; fotos?: unknown } | undefined).length > 0,
