@@ -177,7 +177,10 @@
 - A lista `materiais` de cada ativo (`cadastro_equipamentos.json`) só leva peça com respaldo: a referência (REF do Sysmat) aparece no
   manual anexado ao ativo ou a um equipamento superior (texto do PDF; os escaneados passaram por OCR), peça das listas conferidas do
   fabricante (`conferidaNoManual` em `lib/dados/regrasVinculo.ts`) na máquina do modelo certo (listas de sobressalentes Golden só na
-  máquina, não em cada subconjunto), ou vínculo feito à mão. A regra automática **não roda mais** depois do envio da IH08/catálogo;
+  máquina, não em cada subconjunto), vínculo feito à mão ou, **mesmo sem manual, registro de uso no próprio ativo** (retirada ou
+  reserva na IW13 daquele equipamento) de peça de reposição: modelo/fabricante do material casa com o ativo, ou peça das categorias de
+  reposição (elétrica, componentes, hidráulica, vedação, rolamentos…) com PDM de peça; consumível, conexão genérica e molde ficam fora.
+  A regra automática **não roda mais** depois do envio da IH08/catálogo;
   o que saiu está em `vinculos_removidos_2026-12-07.json` (repositório de dados, com a lista dos ativos sem manual).
 
 ## Custo dos materiais (base `custo_material`, pedido do usuário, 26/11/2026)
