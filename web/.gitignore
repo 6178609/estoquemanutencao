@@ -6,3 +6,4 @@ out/
 !.env.exemplo
 next-env.d.ts
 *.tsbuildinfo
+public/mediapipe/

@@ -13,7 +13,8 @@ test("páginas saem com os cabeçalhos de segurança", async ({ request }) => {
   expect(h["permissions-policy"]).toContain("camera=()");
   expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(h["content-security-policy"]).toContain("object-src 'none'");
-  expect(h["content-security-policy"]).not.toContain("unsafe-eval");
+  // eval/new Function seguem proibidos; só compilar WebAssembly do próprio site é liberado (IA das fotos, Controle de HH)
+  expect(h["content-security-policy"]).not.toContain("'unsafe-eval'");
   expect(h["x-powered-by"]).toBeUndefined();
 });
 

@@ -4,6 +4,10 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Fotos dos técnicos por IA (07/12/2026):** as 12 fotos do Controle de HH foram padronizadas por IA local (fundo de estúdio,
+  rosto no mesmo tamanho/posição, cor e luz equilibradas; originais no histórico do repositório de dados) e foto nova passa pela
+  mesma IA no navegador. Conferir num envio real (console sem "foto padrão (IA):"). Roupa/boné não foram trocados: exigiria IA
+  generativa externa e o consentimento das pessoas (decisão do usuário).
 - **Cadastro de material por e-mail (06/12/2026):** o PCM precisa preencher na aba os "Destinatários do e-mail" (Para e Cc) e
   conferir em Usuários quem está marcado como PCM. O botão abre o Outlook na Web numa aba nova e baixa a foto e a planilha preenchida (o modelo original .xlsm do repositório de dados, `app/modelos/`; trocar o modelo = substituir esse arquivo mantendo a aba "Solicitação de Inclusão" e a linha 8) para arrastar no e-mail (o link do
   Outlook na Web não leva anexo; anexar sozinho exigiria app no Microsoft Graph, a liberar pela TI). Conferir se `URL_SITE` na
