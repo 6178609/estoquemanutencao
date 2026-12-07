@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Boxes, Factory, Gauge, ShieldCheck } from "lucide-react";
 
+import { BotaoInstalar } from "@/components/AppInstalavel";
 import { LogoSim } from "@/components/Marca";
 import { ObjetoSim } from "@/components/ObjetoSim";
 import { AstronautaSim } from "@/components/AstronautaSim";
@@ -78,6 +79,8 @@ export default async function Entrar(props: { searchParams: Promise<Record<strin
                 )}
                 {primeiro ? <FormularioPrimeiroAdmin pedeCodigo={!!codigoConfiguracao()} />
                   : <AbasEntrada demo={demo} volta={volta} />}
+                {/* no celular: instalar o site como app (some quando já está instalado ou o navegador não oferece) */}
+                <BotaoInstalar className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-borda-forte px-3 text-[14px] font-medium text-texto transition hover:bg-superficie-2 lg:hidden" />
               </div>
             </div>
             <div className="relative hidden justify-center lg:flex">

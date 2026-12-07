@@ -51,5 +51,5 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // tudo menos os arquivos estáticos (o ícone, os scripts e o CSS não contam como atividade)
-  matcher: ["/((?!_next/static|_next/image|mediapipe/|modelos/|icon.png|favicon.ico|robots.txt).*)"],
+  matcher: ["/((?!_next/static|_next/image|mediapipe/|modelos/|app/|sw\\.js|offline\\.html|manifest\\.webmanifest|icon.png|favicon.ico|robots.txt).*)"],
 };

@@ -6,6 +6,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BotaoInstalar } from "./AppInstalavel";
 import { BotaoEnviar } from "./BotaoEnviar";
 import { Carregando } from "./Carregando";
 
@@ -191,6 +192,7 @@ export function Shell({ grupos, pessoa, sair, children }: {
               <ChevronsLeft className={clsx("size-4 transition", recolhido && "rotate-180")} />
             </button>
           </div>
+          <BotaoInstalar compacto={recolhido} />
           {rodape(recolhido)}
         </div>
       </aside>
@@ -223,7 +225,7 @@ export function Shell({ grupos, pessoa, sair, children }: {
             </button>
           </div>
           <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4"><Navegacao grupos={grupos} aoNavegar={navegar} aoTerminar={terminou} /></div>
-          <div className="border-t border-white/10 p-3">{rodape(false)}</div>
+          <div className="space-y-2 border-t border-white/10 p-3"><BotaoInstalar />{rodape(false)}</div>
         </div>
       </div>
 

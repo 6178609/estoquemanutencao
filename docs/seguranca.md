@@ -53,4 +53,5 @@ Testes das correções: `web/testes/seguranca.test.ts` (vitest) e `web/e2e/segur
 6. Erro: para a tela só `FonteErro`/mensagem pensada; o resto vai para o log, sem token nem dado pessoal.
 7. Busca de URL externa: só pelo `baixarConferido` (SSRF), ou um serviço de endereço FIXO com a entrada reduzida a números validados (entrada só em números validados dentro de uma faixa), chave só no servidor.
 8. Nada de segredo em `NEXT_PUBLIC_*`, arquivo, commit ou log; testes só com dados fictícios.
-9. Teste: vitest da regra e, se for tela, e2e; `npx tsc --noEmit && npx vitest run && npx eslint .` antes de publicar.
+9. App (PWA, `public/sw.js`): o service worker não guarda página, `/api`, foto nem documento no aparelho (só `offline.html`, ícones de `/app/` e `/_next/static/`). Rota nova não entra no cache dele; arquivo público novo fora do proxy entra no `matcher` só se não tiver dado.
+10. Teste: vitest da regra e, se for tela, e2e; `npx tsc --noEmit && npx vitest run && npx eslint .` antes de publicar.
