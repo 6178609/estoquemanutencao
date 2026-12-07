@@ -305,6 +305,11 @@
   (`prepararCatalogo`); vínculos e fotos desses códigos foram removidos dos cadastros.
 - **Só foto real do item:** própria ou do fabricante, cujo título/página traz a referência (REF) do material. Foto genérica
   por tipo, subcategoria ou categoria não é usada: mostrava peça diferente da descrição. Sem foto exata, o item fica sem foto.
+- **Só a foto do material, revisada (pedido do usuário, 07/12/2026):** banner, logo/marca de loja, "foto em breve", desenho
+  técnico, folha de texto, caixa/embalagem, montagem de vários produtos e foto com pessoas são recusados. Toda foto nova é revisada
+  visualmente (folha de miniaturas) na rodada; a recusada sai do cadastro e a página vai para `paginas_rejeitadas` em
+  `fotos_busca_estado.json` (não repetir). O download (`baixar_fotos.py`) usa a primeira candidata na ordem de prioridade (não a
+  maior, que costumava ser banner) e recusa faixa larga (> 2,2:1) e arquivo com nome de logo/placeholder.
 - **Exceção — foto Ilustrativa (pedido do PCM, 16/11/2026):** item do almoxarifado que está no Sysmat **sem** fabricante/REF
   pode ter foto de um produto com a mesma especificação da Descr Completa (PDM + medidas), gravada com `equivalente: true`
   em `fotos_referencia.json` e mostrada com o selo **"Ilustrativa"** (`ROTULO_FOTO` em `lib/fotoMaterial.ts`).
