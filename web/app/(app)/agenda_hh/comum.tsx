@@ -15,7 +15,7 @@ export function Avatar({ nome, foto, tamanho = 44, className }: { nome: string; 
       style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.38) }}>
       {foto
         // eslint-disable-next-line @next/next/no-img-element -- data URL pequena guardada no cadastro
-        ? <img src={foto} alt="" className="size-full object-cover" style={{ objectPosition: FOCO_FOTO, filter: "saturate(0.95) contrast(1.04)" }} />
+        ? <img src={foto} alt="" loading="lazy" decoding="async" className="size-full object-cover" style={{ objectPosition: FOCO_FOTO, filter: "saturate(0.95) contrast(1.04)" }} />
         : <span aria-hidden>{iniciais(nome)}</span>}
     </span>
   );

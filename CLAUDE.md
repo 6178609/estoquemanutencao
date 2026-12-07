@@ -223,6 +223,17 @@
 - Loja (Play Store/App Store): o mesmo app pode ser empacotado (TWA/Bubblewrap ou PWABuilder no Android; Capacitor/PWABuilder no iOS),
   mas exige conta de desenvolvedor da empresa (Google e Apple) — decisão do usuário, ver `docs/pendencias.md`.
 
+## Desempenho (checklist de 31 itens, pedido do usuário, 07/12/2026)
+- Já cobertos pela Vercel/Next: CDN, Brotli, cache dos estáticos com hash, divisão do JS por página, SSR, região `gru1` (perto do
+  GitHub/usuários), Fluid (várias instâncias); medição real por Speed Insights; fontes próprias pelo `next/font`; 3D e IA das fotos
+  com import dinâmico; listas longas paginadas no servidor (50) ou virtualizadas (`@tanstack/react-virtual`); busca com debounce.
+- **Rastreio (OpenTelemetry):** `web/instrumentation.ts` com `@vercel/otel` (trechos em Observability → Traces na Vercel); pedido ao
+  repositório de dados acima de 3 s vai ao log como "pedido lento" (`LENTO_MS` em `lib/dados/fonte.ts`, sem o nome do repositório).
+- Cargas independentes do servidor vão em `Promise.all`; imagens fora da tela com `loading="lazy" decoding="async"`.
+- Teste de celular em rede lenta (3G rápido + CPU 4×) em `e2e/celular.spec.ts`.
+- Não se aplicam (sem banco de dados: os dados são um repositório GitHub com cache em memória): Redis, índices, N+1, pool, fila; IA por
+  token (o site não tem chat de IA).
+
 ## Avisos por e-mail
 - Aviso semanal de treinamentos vencendo aos líderes (função Líder, ativo, com e-mail em Usuários): toda segunda 8h
   (cron no `web/vercel.json` → `/api/avisos/treinamentos`, protegido por `CRON_SECRET` (criado em 20/11/2026) — **pendente: sem SMTP na

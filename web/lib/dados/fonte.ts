@@ -39,6 +39,8 @@ export class FonteErro extends Error {}
 
 const TEMPO_VERSOES_MS = 30_000;
 const TEMPO_MAX_VERSOES_MS = 10 * 60_000;
+/** Pedido à API acima disso vai para o log da Vercel como lento (rastreio de lentidão). */
+const LENTO_MS = 3_000;
 const TEMPO_PEDIDO_MS = 30_000; // gravação
 const TEMPO_LEITURA_MS = 40_000; // leitura de um arquivo, até o fim do download
 const PRAZO_LEITURA_MS = 60_000; // todas as tentativas de ler um arquivo juntas (a tela não espera mais que isso)
@@ -68,6 +70,7 @@ class GitHub implements Fonte {
       const resta = prazo - Date.now();
       if (resta < 1_000) { ultimoErro = ultimoErro ?? Object.assign(new Error("prazo"), { name: "TimeoutError" }); break; }
       try {
+        const t0 = Date.now();
         const r = await fetch(`https://api.github.com${caminho}`, {
           ...init,
           cache: "no-store",
@@ -79,13 +82,15 @@ class GitHub implements Fonte {
             ...(init.headers || {}),
           },
         });
+        const ms = Date.now() - t0;
+        if (ms > LENTO_MS) console.warn(`[dados] pedido lento (${ms} ms, ${r.status}) em ${caminho.split("?")[0].replace(/^\/repos\/[^/]+\/[^/]+/, "")}`);
         // 403 só repete quando é o limite de taxa da API (cota zerada), não falta de permissão
         const limite = r.status === 429 || (r.status === 403
           && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after"))); // primário ou secundário
         if (i < tentativas - 1 && (limite || r.status >= 500)) {
           await r.body?.cancel().catch(() => {});
           const espera = Number(r.headers.get("retry-after"));
-          if (limite) console.warn(`[dados] limite da API do GitHub em ${caminho.split("?")[0]}`);
+          if (limite) console.warn(`[dados] limite da API do GitHub em ${caminho.split("?")[0].replace(/^\/repos\/[^/]+\/[^/]+/, "")}`);
           if (espera > 0 && espera <= 10) await new Promise((ok) => setTimeout(ok, espera * 1000));
           continue;
         }

@@ -42,3 +42,16 @@ test("menu do celular: alvos de 44 px, Esc fecha e o foco volta", async ({ page 
   expect(largura).toBeLessThanOrEqual(1);
   expect(erros).toEqual([]);
 });
+
+// rede lenta (3G rápido, CPU 4× mais lenta): a entrada aparece usável e o Painel abre, sem erro
+test("celular em rede lenta: entrada e Painel abrem", async ({ page, context }) => {
+  test.slow();
+  const erros = await entrarNaDemo(page);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.goto("/painel", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 20_000 });
+  expect(erros).toEqual([]);
+});

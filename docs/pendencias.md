@@ -4,6 +4,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Desempenho (07/12/2026):** checklist de 31 itens aplicado (rastreio OpenTelemetry, log de pedido lento, cargas em paralelo,
+  teste de rede lenta). Para ver os rastros: Vercel → Observability → Traces (o plano pode limitar a retenção).
+
 - **App no celular (07/12/2026):** o site virou app instalável (PWA "PCM em Ação") no Android e no iPhone. Para ir às lojas falta
   decisão do usuário/empresa: conta Google Play Console (taxa única) e Apple Developer (anual), e um Mac com Xcode para o iOS;
   com elas, empacotar o mesmo site (TWA no Android, com o arquivo `/.well-known/assetlinks.json`; Capacitor ou PWABuilder no iOS).
