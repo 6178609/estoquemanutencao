@@ -57,7 +57,8 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
   const params = await props.searchParams;
   const papel = papelDe(u, true); // exigir já conferiu a aba
   const mesAtual = new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date()).slice(0, 7);
-  const [todos, equipamentos, destinatarios] = await Promise.all([lerPedidos(), tagsEquipamentos(), lerDestinatarios()]);
+  const [todos, equipamentos, destinatarios] = await Promise.all([lerPedidos(true), tagsEquipamentos(), lerDestinatarios(true)]);
+  // sempre a versão atual do repositório de dados: o pedido lançado aparece na hora, em qualquer instância do servidor
   const catalogoSap = await descricoesCatalogo(new Set(todos.map((p) => semZeros(p.sap))));
 
   const situacao = (R.SITUACOES as readonly string[]).includes(um(params, "situacao")) ? um(params, "situacao") : "";

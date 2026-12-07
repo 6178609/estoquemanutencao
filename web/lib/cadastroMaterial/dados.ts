@@ -235,8 +235,8 @@ export async function agir(p: Papel, id: string, acao: Acao, motivo: string, por
 // ----------------------------------------------------------------------------
 // E-mail (destinatários da aba e o rascunho para o Outlook)
 // ----------------------------------------------------------------------------
-export async function lerDestinatarios(): Promise<Destinatarios> {
-  return destinatariosDe(await lerCadastro(ARQ_EMAIL));
+export async function lerDestinatarios(fresco = false): Promise<Destinatarios> {
+  return destinatariosDe(await lerCadastro(ARQ_EMAIL, { fresco }));
 }
 
 /** Só o PCM grava os destinatários e o assunto padrão. */
