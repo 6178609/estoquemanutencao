@@ -212,6 +212,17 @@
 - Regras puras em `web/lib/equipamentos/lista.ts`, testes `testes/equipamentosLista.test.ts`, e2e `e2e/equipamentos.spec.ts`. O IH08
   lê também o Valor de aquisição (opcional); export antigo sem as colunas novas continua valendo. A demonstração tem componentes (filhos) e inativos.
 
+## App no celular (PWA, pedido do usuário, 07/12/2026)
+- O site instala como app **"PCM em Ação"** no Android (Chrome: botão "Instalar app" ou menu ⋮ → Instalar) e no iPhone/iPad (Safari:
+  Compartilhar → "Adicionar à Tela de Início"); abre em tela cheia, com os dados ao vivo do próprio site e o mesmo login.
+- Peças: `app/manifest.ts` (nome, cores, atalhos Painel/Estoque/Controle de HH/Suporte), ícones em `public/app/` (192, 512, maskable,
+  apple-touch 180), `appleWebApp` no `app/layout.tsx`, botão `BotaoInstalar` (`components/AppInstalavel.tsx`) no menu e na entrada
+  (no iPhone mostra o passo a passo), `RegistrarApp` registra `public/sw.js` só em produção. Teste `e2e/app_pwa.spec.ts`.
+- **Segurança do service worker (inegociável):** só guarda `/offline.html`, os ícones de `/app/` e os estáticos com hash de
+  `/_next/static/` (até 200); página, `/api`, foto e documento nunca vão para o cache do aparelho. Mudança no `sw.js` = trocar `VERSAO`.
+- Loja (Play Store/App Store): o mesmo app pode ser empacotado (TWA/Bubblewrap ou PWABuilder no Android; Capacitor/PWABuilder no iOS),
+  mas exige conta de desenvolvedor da empresa (Google e Apple) — decisão do usuário, ver `docs/pendencias.md`.
+
 ## Avisos por e-mail
 - Aviso semanal de treinamentos vencendo aos líderes (função Líder, ativo, com e-mail em Usuários): toda segunda 8h
   (cron no `web/vercel.json` → `/api/avisos/treinamentos`, protegido por `CRON_SECRET` (criado em 20/11/2026) — **pendente: sem SMTP na

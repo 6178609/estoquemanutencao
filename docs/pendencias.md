@@ -4,6 +4,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **App no celular (07/12/2026):** o site virou app instalável (PWA "PCM em Ação") no Android e no iPhone. Para ir às lojas falta
+  decisão do usuário/empresa: conta Google Play Console (taxa única) e Apple Developer (anual), e um Mac com Xcode para o iOS;
+  com elas, empacotar o mesmo site (TWA no Android, com o arquivo `/.well-known/assetlinks.json`; Capacitor ou PWABuilder no iOS).
 - **Manutentores no Controle de HH (07/12/2026):** sub-aba nova (IW47 × cadastro pelo Nº pessoal). Conferir com a IW47 real se os NPs
   do cadastro batem (quem aponta e não está cadastrado aparece em "Na IW47 sem cadastro") e se a classe dos tipos de ordem (Metas)
   está certa para preventiva/corretiva/quebra.

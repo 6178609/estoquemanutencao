@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans, Space_Grotesk } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
+import { RegistrarApp } from "@/components/AppInstalavel";
+
 import "./globals.css";
 
 const texto = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--fonte-texto", display: "swap" });
@@ -11,6 +13,11 @@ export const metadata: Metadata = {
   title: { default: "Central de Manutenção · PCM F26", template: "%s · Central de Manutenção" },
   description: "Gestão da manutenção da F26: estoque, ativos, ordens e indicadores WCM.",
   robots: { index: false, follow: false },
+  applicationName: "PCM em Ação",
+  // app no iPhone (Safari → "Adicionar à Tela de Início"): abre em tela cheia, com o nome e o ícone do app
+  appleWebApp: { capable: true, title: "PCM em Ação", statusBarStyle: "default" },
+  icons: { apple: [{ url: "/app/apple-touch-icon.png", sizes: "180x180", type: "image/png" }] },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
@@ -24,6 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh font-sans">
         <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-superficie focus:px-4 focus:py-2 focus:text-texto focus:shadow-flutuante">Pular para o conteúdo</a>
         {children}
+        <RegistrarApp />
         {/* desempenho real das páginas (Vercel Speed Insights): só na Vercel, onde o script existe */}
         {process.env.VERCEL === "1" && <SpeedInsights />}
       </body>

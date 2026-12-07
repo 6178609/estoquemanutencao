@@ -49,7 +49,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const paginas = process.env.NODE_ENV === "production" ? [{ source: "/((?!api/).*)", headers: [{ key: "Content-Security-Policy", value: csp }] }] : [];
-    return [{ source: "/:path*", headers: seguranca }, ...paginas];
+    // service worker do app (PWA): o navegador sempre confere a versão nova, e ele só vale para o próprio site
+    const sw = { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+      { key: "Content-Type", value: "application/javascript; charset=utf-8" }] };
+    return [{ source: "/:path*", headers: seguranca }, sw, ...paginas];
   },
 };
 
