@@ -4,6 +4,11 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Peças nos ativos (07/12/2026):** limpeza pelos manuais: de 11.945 vínculos ficaram 3.222 (referência no manual do ativo, listas
+  conferidas do fabricante na máquina certa ou feitos à mão); 8.723 saíram (relatório `vinculos_removidos_2026-12-07.json` no repositório
+  de dados) e a regra automática foi desligada. Pendente: anexar os manuais dos 52 ativos que tinham peças e não têm manual (lista no
+  relatório) e, com o manual novo, vincular as peças pela referência.
+
 - **Fotos dos materiais (07/12/2026):** revisão visual das 782 fotos baixadas: 83 recusadas (banner, logo de loja, placeholder,
   desenho, pessoas) e voltaram para a busca. Rodada pela REF: 103 páginas novas, 45 baixadas, 5 recusadas na revisão → 739 fotos
   boas. 2ª rodada pelos conectores (Exa, Tavily, Parallel, Firecrawl, Nimble, TinyFish): 147 páginas, 95 baixadas, 23
