@@ -6,8 +6,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 - **Fotos dos materiais (07/12/2026):** revisão visual das 782 fotos baixadas: 83 recusadas (banner, logo de loja, placeholder,
   desenho, pessoas) e voltaram para a busca. Rodada pela REF: 103 páginas novas, 45 baixadas, 5 recusadas na revisão → 739 fotos
-  boas. Faltam: buscar de novo as 88 recusadas (sem repetir `paginas_rejeitadas`) e as ~170 com download falho; a busca web
-  tem limite por turno (acabou nesta rodada).
+  boas. 2ª rodada pelos conectores (Exa, Tavily, Parallel, Firecrawl, Nimble, TinyFish): 147 páginas, 95 baixadas, 23
+  recusadas na revisão → **811 fotos boas**. Faltam ~204 itens sem foto (download falho ou recusada); próxima rodada pelos
+  mesmos conectores e pela busca web quando o limite dela renovar, sem repetir `paginas_rejeitadas`.
 
 - **Dependências (07/12/2026):** atualizadas as dos PRs do Dependabot (Next 16.5, Playwright 1.65, Vitest 5.1, hyparquet etc.).
   Fica o aviso do `npm audit` em `cross-spawn` (só Windows, ferramenta de build: correção só na versão 8, quebraria o eslint) e
