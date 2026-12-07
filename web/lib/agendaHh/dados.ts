@@ -3,6 +3,8 @@ import "server-only";
 import { lerCadastro } from "../dados/cadastros";
 import { bases } from "../wcm/dados";
 import * as hh from "../wcm/hh";
+import { ARQ_METAS, classeTipo, tiposDe } from "../wcm/indicadores";
+import { type Apontamento, classeDoTipo } from "./manutentores";
 import {
   ARQ, type AusenciaExterna, type AusenciasPorNp, chaveNp, chaveOrdem, lerAgenda, type OrdemResumo, type PessoaDaEquipe, paraIso,
   type Programacao, type Tecnico,
@@ -72,4 +74,28 @@ export async function listaEquipamentos(): Promise<string[]> {
     if (out.size >= 5000) break;
   }
   return [...out].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+/**
+ * Apontamentos da IW47 para a sub-aba Manutentores (com a classe do tipo de ordem: a de Metas ou deduzida da descrição) e o
+ * último dia que a base traz (depois dele não se cobra dia sem apontamento).
+ */
+export async function apontamentosIw47(): Promise<{ apontamentos: Apontamento[]; ultimoDia: string | null; atualizado: string | null; carregada: boolean }> {
+  const [b, metas, tiposGestao] = await Promise.all([bases(), lerCadastro(ARQ_METAS).catch(() => ({})), lerCadastro("tipos_ordem.json").catch(() => ({}))]);
+  const daGestao = Object.fromEntries(Object.entries(tiposGestao)
+    .map(([cod, v]) => [cod, String((v as { descricao?: unknown })?.descricao ?? "")]).filter(([, d]) => d));
+  const tipos = tiposDe(metas as Parameters<typeof tiposDe>[0], daGestao);
+  const classes = new Map<string, ReturnType<typeof classeDoTipo>>();
+  const apontamentos: Apontamento[] = [];
+  let ultimoDia: string | null = null;
+  for (const c of b.confirmacoes.dados ?? []) {
+    if (c.data == null) continue;
+    const data = paraIso(new Date(c.data * 86_400_000));
+    let classe = classes.get(c.tipo);
+    if (!classe) classes.set(c.tipo, (classe = classeDoTipo(c.tipo, classeTipo(c.tipo, tipos))));
+    apontamentos.push({ np: c.np, nome: c.nome, ordem: c.ordem, operacao: c.operacao, tipo: c.tipo, classe, equipamento: c.equipamento,
+      texto: c.texto, centroTrabalho: c.centroTrabalho, horas: c.horas, data });
+    if (!ultimoDia || data > ultimoDia) ultimoDia = data;
+  }
+  return { apontamentos, ultimoDia, atualizado: b.confirmacoes.atualizado ?? null, carregada: b.confirmacoes.dados != null };
 }

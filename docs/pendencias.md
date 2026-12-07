@@ -4,6 +4,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Manutentores no Controle de HH (07/12/2026):** sub-aba nova (IW47 × cadastro pelo Nº pessoal). Conferir com a IW47 real se os NPs
+  do cadastro batem (quem aponta e não está cadastrado aparece em "Na IW47 sem cadastro") e se a classe dos tipos de ordem (Metas)
+  está certa para preventiva/corretiva/quebra.
 - **Cadastro de material (07/12/2026):** envio do e-mail só por seleção (um ou vários pedidos, uma planilha), sem foto no e-mail; foto
   opcional no pedido.
 - **E-mail do cadastro de material no padrão novo (07/12/2026):** o PCM precisa preencher na aba, em “Destinatários”, os campos
