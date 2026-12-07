@@ -292,13 +292,13 @@ Sub Registra(msg)
 End Sub
 
 Sub AnotaFeito(campos, origem)
-    Dim f, chaveItem
-    chaveItem = ChaveItem(campos)
-    feitos(chaveItem) = True
+    Dim f, chv
+    chv = ChaveItem(campos)
+    feitos(chv) = True
     feitosMat(ChaveMaterial(campos)) = True
     On Error Resume Next
     Set f = fso.OpenTextFile(pasta & ARQ_FEITOS, 8, True)
-    f.WriteLine chaveItem & ";" & Now & ";" & origem & ";" & Ativos(campos)
+    f.WriteLine chv & ";" & Now & ";" & origem & ";" & Ativos(campos)
     f.Close
     Err.Clear
     On Error GoTo 0
