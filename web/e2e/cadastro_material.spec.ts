@@ -59,10 +59,10 @@ test("cadastro material: lançar, abrir o e-mail no Outlook e marcar enviado (de
   expect(decodeURIComponent(uri.pathname)).toBe("almoxarifado@exemplo.invalid");
   expect(uri.searchParams.get("cc")).toBe("pcm@exemplo.invalid");
   expect(uri.searchParams.get("subject")).toContain("SAP 9999901");
-  // texto gerencial: resumo + o material, sem assinatura nem "dados da solicitação"
+  // padrão do usuário (07/12/2026): pedido de aprovação e de inclusão e só Código, Equipamento e Utilização
   const corpo = uri.searchParams.get("body")!;
-  for (const t of ["RESUMO", "• Itens: 1", "MATERIAL", "SAP 9999901", "Anexos: planilha"]) expect(corpo).toContain(t);
-  for (const t of ["Atenciosamente", "Solicitado por", "Pedido no site"]) expect(corpo).not.toContain(t);
+  for (const t of ["Prezados, Bom Dia!", "a aprovação do material para ser incluído", "pós aprovação, gostaria de seguirmos", "• Código: 9999901", "Equipamento: "]) expect(corpo).toContain(t);
+  for (const t of ["RESUMO", "Atenciosamente", "Solicitado por", "Pedido no site"]) expect(corpo).not.toContain(t);
   await aba.close();
   await expect(cartao.getByText(/os anexos foram baixados/)).toBeVisible();
   await expect(cartao.getByRole("link", { name: "Baixar planilha" })).toBeVisible();

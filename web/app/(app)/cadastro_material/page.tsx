@@ -90,7 +90,8 @@ export default async function CadastroMaterial(props: { searchParams: Promise<Pa
         <Kpi rotulo="Cancelados" valor={inteiro(k.cancelados)} detalhe="no total" />
       </div>
 
-      {papel.pcm && <EditorDestinatarios para={destinatarios.para.join("; ")} cc={destinatarios.cc.join("; ")} assunto={destinatarios.assunto} />}
+      {papel.pcm && <EditorDestinatarios para={destinatarios.para.join("; ")} cc={destinatarios.cc.join("; ")} assunto={destinatarios.assunto}
+        aprovadores={(destinatarios.aprovadores ?? []).join("; ")} incluidores={(destinatarios.incluidores ?? []).join("; ")} />}
       {papel.pcm && <EnvioLote pedidos={lote} destinatarios={destinatarios} ext={ext} />}
 
       <div className="flex flex-wrap items-center gap-2">

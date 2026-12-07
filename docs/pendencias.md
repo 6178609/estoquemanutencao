@@ -4,6 +4,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **E-mail do cadastro de material no padrão novo (07/12/2026):** o PCM precisa preencher na aba, em “Destinatários”, os campos
+  “Quem aprova o material” e “Quem inclui após a aprovação” (nomes do @; sem eles o texto sai sem @).
 - **Fotos dos técnicos por IA (07/12/2026):** as 12 fotos do Controle de HH foram padronizadas por IA local (fundo de estúdio,
   rosto no mesmo tamanho/posição, cor e luz equilibradas; originais no histórico do repositório de dados) e foto nova passa pela
   mesma IA no navegador. Conferir num envio real (console sem "foto padrão (IA):"). Roupa/boné não foram trocados: exigiria IA

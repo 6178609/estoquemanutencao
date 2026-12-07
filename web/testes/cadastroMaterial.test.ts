@@ -243,7 +243,7 @@ describe("cadastro de material: gravação (demonstração, na memória)", async
     await expect(D.gravarDestinatarios(DONO, { para: "a@exemplo.invalid", cc: "", assunto: "" }, "x")).rejects.toThrow(/Só o PCM/);
     await expect(D.gravarDestinatarios(PC, { para: "nao-e-email", cc: "", assunto: "" }, "x")).rejects.toThrow(/inválido/);
     await D.gravarDestinatarios(PC, { para: "Fulano <a@exemplo.invalid>; b@exemplo.invalid", cc: "c@exemplo.invalid, a@exemplo.invalid", assunto: "" }, "PCM Teste");
-    expect(await D.lerDestinatarios()).toEqual({ para: ["a@exemplo.invalid", "b@exemplo.invalid"], cc: ["c@exemplo.invalid"], assunto: E.ASSUNTO_PADRAO });
+    expect(await D.lerDestinatarios()).toEqual({ para: ["a@exemplo.invalid", "b@exemplo.invalid"], cc: ["c@exemplo.invalid"], assunto: E.ASSUNTO_PADRAO, aprovadores: [], incluidores: [] });
   });
 
   it("foto inválida", async () => {
@@ -333,35 +333,41 @@ describe("cadastro de material: e-mail (puro)", () => {
     expect(E.lerEmails("sem arroba; x@y").invalidos).toEqual(["sem arroba", "x@y"]);
     expect("erro" in E.validarDestinatarios({ para: "", cc: "a@x.com", assunto: "" })).toBe(true);
     expect("erro" in E.validarDestinatarios({ para: "a@x.com\r\nBcc: z@z.com", cc: "", assunto: "" })).toBe(true);
-    expect(E.validarDestinatarios({ para: "a@x.com", cc: "", assunto: "Assunto\r\nX-Evil: 1" })).toEqual({ dados: { para: ["a@x.com"], cc: [], assunto: "Assunto X-Evil: 1" } });
-    expect(E.destinatariosDe({ config: { para: ["ok@x.com", "ruim"], cc: "x", assunto: "" } })).toEqual({ para: ["ok@x.com"], cc: [], assunto: E.ASSUNTO_PADRAO });
-    expect(E.destinatariosDe({})).toEqual({ para: [], cc: [], assunto: E.ASSUNTO_PADRAO });
+    expect(E.validarDestinatarios({ para: "a@x.com", cc: "", assunto: "Assunto\r\nX-Evil: 1" })).toEqual({ dados: { para: ["a@x.com"], cc: [], assunto: "Assunto X-Evil: 1", aprovadores: [], incluidores: [] } });
+    expect(E.validarDestinatarios({ para: "a@x.com", cc: "", assunto: "", aprovadores: "@Pessoa Um; x@y.com\nPessoa Um", incluidores: "Pessoa Dois, Pessoa <Três>" }))
+      .toMatchObject({ dados: { aprovadores: ["Pessoa Um"], incluidores: ["Pessoa Dois", "Pessoa Três"] } });
+    expect(E.destinatariosDe({ config: { para: ["ok@x.com", "ruim"], cc: "x", assunto: "" } })).toEqual({ para: ["ok@x.com"], cc: [], assunto: E.ASSUNTO_PADRAO, aprovadores: [], incluidores: [] });
+    expect(E.destinatariosDe({})).toEqual({ para: [], cc: [], assunto: E.ASSUNTO_PADRAO, aprovadores: [], incluidores: [] });
   });
 
-  it("texto gerencial: resumo e um bloco por material, sem assinatura nem dados da solicitação", () => {
+  it("texto no padrão do usuário: aprovação e inclusão com @ e só Código, Equipamento e Utilização", () => {
     const ativo = { campo: "TAG-FICT-01", local: "LOCAL-FICT", localizacao: "Galpão fictício", centroCusto: "CC-000", abc: "A" };
     const planilha = { ...R.PLANILHA_VAZIA, um: "pc", quantidade: 10, valorUnitario: 12.5, ponto: 2, classificacao: "Mecânico", status: "Estratégico", rc: "4500" };
-    const sp = <T extends { texto: string; html: string }>(m: T): T => ({ ...m, texto: m.texto.replace(/\u00a0/g, " "), html: m.html.replace(/\u00a0/g, " ") });
-    const um = sp(E.montarEmail([E.itemEmail(ped({ planilha, observacao: "Urgente" }), { catalogo: "ROLAMENTO FICT", ativo })], D));
+    const DN = { ...D, aprovadores: ["Pessoa Aprova"], incluidores: ["Pessoa Inclui", "Outra Pessoa"] };
+    const um = E.montarEmail([E.itemEmail(ped({ planilha, observacao: "Troca preventiva" }), { catalogo: "ROLAMENTO FICT", ativo })], DN);
     expect(um.assunto).toBe(`${E.ASSUNTO_PADRAO} - SAP 123456`);
-    expect(um.texto).toContain("Solicitamos a inclusão do material abaixo no almoxarifado");
-    expect(um.texto).toContain("RESUMO\r\n• Itens: 1\r\n• Equipamentos: EQ-001\r\n• Valor estimado: R$ 125,00");
-    expect(um.texto).toContain("MATERIAL\r\nSAP 123456 – ROLAMENTO FICT\r\n   • Aplicação: EQ-001 – Equipamento Teste · Local LOCAL-FICT · CC CC-000 · ABC A");
-    expect(um.texto).toContain("   • Compra (RC): 10 PC · R$ 12,50 un. · total R$ 125,00 · RC nº 4500");
-    expect(um.texto).toContain("   • Observação: Urgente");
-    expect(um.texto).toContain("Pedimos a confirmação da inclusão (código e endereço de armazenagem)");
-    for (const fora of ["Atenciosamente", "PCM – Manutenção", "Solicitado por", "Data do pedido", "Pedido no site", "DADOS DA SOLICITAÇÃO"]) {
+    expect(um.texto).toBe([
+      "Prezados, Bom Dia!", "",
+      "@Pessoa Aprova, gostaria de solicitar a inclusão do item abaixo. Dessa forma, por gentileza, realize a aprovação do material para ser incluído.", "",
+      "@Pessoa Inclui e @Outra Pessoa, após aprovação, gostaria de seguirmos com a inclusão do material.", "",
+      "MATERIAL ESTRATÉGICO", "• Código: 123456 – ROLAMENTO FICT", "   Equipamento: EQ-001 – Equipamento Teste", "   Utilização: Troca preventiva",
+    ].join("\r\n"));
+    for (const fora of ["RESUMO", "Compra (RC)", "R$", "Classificação", "Atenciosamente", "Solicitado por", "CC-000"]) {
       expect(um.texto).not.toContain(fora);
       expect(um.html).not.toContain(fora);
     }
-    // vários: assunto com a quantidade e os códigos, itens numerados, valor só dos que têm
-    const varios = sp(E.montarEmail([E.itemEmail(ped({ planilha })), E.itemEmail(ped({ sap: "654321", observacao: "", equipamento: { tag: "EQ-002", nome: "" } }))], D));
-    expect(varios.assunto).toBe(`${E.ASSUNTO_PADRAO} - 2 ITENS - SAP 123456, 654321`);
-    expect(varios.texto).toContain("dos 2 materiais abaixo");
-    expect(varios.texto).toContain("• Valor estimado: R$ 125,00 (1 de 2 itens com valor)");
-    expect(varios.texto).toContain("1) SAP 123456 – ROLAMENTO DE TESTE");
-    expect(varios.texto).toContain("2) SAP 654321 – ROLAMENTO DE TESTE\r\n   • Aplicação: EQ-002");
-    expect(varios.texto).toContain("2 linhas, uma por item");
+    expect(um.html).toContain("MATERIAL ESTRATÉGICO");
+    // sem nomes cadastrados: o mesmo texto sem o "@"; vários itens agrupados pelo status, na ordem
+    const varios = E.montarEmail([E.itemEmail(ped({ planilha })), E.itemEmail(ped({ sap: "654321", observacao: "", equipamento: { tag: "EQ-002", nome: "" } })),
+      E.itemEmail(ped({ sap: "777777", planilha: { ...planilha, status: "Comum" } })), E.itemEmail(ped({ sap: "888888", planilha: { ...planilha, status: "Estratégico" } }))], D);
+    expect(varios.assunto).toBe(`${E.ASSUNTO_PADRAO} - 4 ITENS - SAP 123456, 654321, 777777, 888888`);
+    expect(varios.texto).toContain("Gostaria de solicitar a inclusão dos 4 itens abaixo. Dessa forma, por gentileza, realizem a aprovação");
+    expect(varios.texto).toContain("\r\nApós aprovação, gostaria de seguirmos com a inclusão do material.");
+    expect(varios.texto).not.toContain("@");
+    expect(varios.texto).toContain("MATERIAIS ESTRATÉGICOS\r\n• Código: 123456");
+    expect(varios.texto).toContain("• Código: 654321 – ROLAMENTO DE TESTE\r\n   Equipamento: EQ-002\r\n");
+    expect(varios.texto.indexOf("888888")).toBeLessThan(varios.texto.indexOf("MATERIAL COMUM"));
+    expect(varios.texto).toContain("MATERIAL\r\n• Código: 654321");
     expect(E.nomesUnicos(["F_1.jpg", "F_1.jpg", "P.xlsx", "F_1.jpg", "sem"])).toEqual(["F_1.jpg", "F_1_2.jpg", "P.xlsx", "F_1_3.jpg", "sem"]);
     // HTML escapado
     const h = E.montarEmail([E.itemEmail(ped({ descricao: "<script>x</script>" }))], D).html;
@@ -392,7 +398,7 @@ describe("cadastro de material: e-mail (puro)", () => {
     const link = E.mailto(D, e);
     expect(link.startsWith("mailto:a%40exemplo.invalid?subject=")).toBe(true);
     expect(link).toContain("cc=b%40exemplo.invalid");
-    expect(decodeURIComponent(link)).toContain("Anexos: planilha");
+    expect(decodeURIComponent(link)).toContain("Prezados, Bom Dia!");
     // como o cadastro real (2 em Para, 8 em Cc, ficha e link): o texto compacto cabe inteiro, com Cc e assinatura
     const real = { ...D, para: ["almoxarifado.um@exemplo.invalid", "almoxarifado.dois@exemplo.invalid"],
       cc: Array.from({ length: 8 }, (_, i) => `pessoa.ficticia.${i}@exemplo.invalid`) };
@@ -401,7 +407,7 @@ describe("cadastro de material: e-mail (puro)", () => {
     const lr = E.mailto(real, completo);
     expect(lr.length).toBeLessThanOrEqual(E.MAX_MAILTO);
     expect(lr).toContain("cc=pessoa.ficticia.0");
-    expect(decodeURIComponent(lr)).toContain("CC CC-000");
+    expect(decodeURIComponent(lr)).toContain("Utilização: Peça usada na troca preventiva mensal");
     // Outlook na Web: Para, Cc, assunto e o texto completo
     const w = new URL(E.outlookWeb(real, completo));
     expect(`${w.origin}${w.pathname}`).toBe(E.OUTLOOK_WEB);
