@@ -4,6 +4,10 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Componentes das listas de tarefas (07/12/2026):** revisão dos 691 componentes das 221 operações com peça (export das listas):
+  137 a remover (sem relação com a operação ou de outra máquina), 44 a mover para a operação certa, 44 a conferir, 466 ficam. Planilha
+  entregue ao usuário (fora do repositório); a correção é no SAP (IA02), pelo PCM. Pendente: aplicar no SAP e reenviar o export.
+
 - **Peças nos ativos (07/12/2026):** limpeza pelos manuais (de 11.945 vínculos ficaram 3.222) e, a pedido do usuário, entraram as
   peças de reposição com registro de uso no próprio ativo (IW13), mesmo sem manual: +2.074 em 726 ativos → 5.296 vínculos em 928 ativos.
   O que saiu está em `vinculos_removidos_2026-12-07.json` (repositório de dados); a regra automática foi desligada. Pendente: anexar os
