@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, LoaderCircle, Mail, Pencil, Plus, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
+import { Check, LoaderCircle, Mail, Pencil, Plus, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 
@@ -152,9 +152,9 @@ function FormPedido({ pedido, aoFechar, aoGravar }: { pedido?: PedidoTela; aoFec
         <CamposPlanilha v={pedido?.planilha} />
         <label className="block sm:col-span-2">
           <span className="mb-1.5 block text-[13px] font-semibold text-texto">
-            Foto do material (câmera ou arquivo, até {MB} MB){pedido ? " — só se for trocar" : ""}
+            Foto do material (opcional; câmera ou arquivo, até {MB} MB){pedido ? " — só se for trocar" : ""}
           </span>
-          <input name="foto" type="file" accept="image/*" capture="environment" required={!pedido} className={ARQUIVO} />
+          <input name="foto" type="file" accept="image/*" capture="environment" className={ARQUIVO} />
         </label>
       </div>
       {a.erro && <Mensagem>{a.erro}</Mensagem>}
@@ -186,15 +186,7 @@ export function NovoPedido() {
   return <FormPedido aoFechar={() => setAberto(false)} aoGravar={() => { setAberto(false); setOk("Pedido lançado."); }} />;
 }
 
-export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean; email: boolean }
-/**
- * `web` = Outlook na Web (o botão); `mailto` = programa de e-mail do PC; `eml` = rascunho com os anexos; `foto` e `planilha` =
- * os anexos (baixados ao abrir o e-mail, com os nomes `fotoArquivo` e `planilhaArquivo`).
- */
-export interface LinksEmail {
-  eml: string; web: string; mailto: string; foto: string; fotoArquivo: string; planilha: string; planilhaArquivo: string; semDestinatarios: boolean;
-}
-
+export interface Permissoes { editar: boolean; enviar: boolean; cancelar: boolean; reabrir: boolean }
 /** Baixa um arquivo do site (mesma origem: o nome do `download` vale). */
 export function baixar(url: string, nome: string) {
   const a = document.createElement("a");
@@ -202,24 +194,10 @@ export function baixar(url: string, nome: string) {
   document.body.appendChild(a); a.click(); a.remove();
 }
 
-/**
- * Abre o Outlook na Web numa aba nova com o e-mail preenchido (pedido do usuário, 06/12/2026: sempre pelo navegador) e baixa
- * os anexos (foto e planilha preenchida): o link do Outlook na Web não leva anexo, a pessoa arrasta os arquivos baixados.
- */
-function abrirNoOutlook(email: LinksEmail): boolean {
-  // os downloads vêm antes da aba nova: com a página ainda em foco o navegador mostra o aviso de "vários downloads"
-  if (email.foto) baixar(email.foto, email.fotoArquivo);
-  baixar(email.planilha, email.planilhaArquivo);
-  const aba = window.open(email.web, "_blank");
-  if (aba) aba.opener = null;
-  return !!aba;
-}
-
 /** Ações de um pedido: só as que valem para quem está vendo (conferidas de novo no servidor). */
-export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode: Permissoes; email?: LinksEmail }) {
+export function AcoesPedido({ pedido, pode }: { pedido: PedidoTela; pode: Permissoes }) {
   const a = useAcao();
   const [aberto, setAberto] = useState<"" | "editar" | "cancelar">("");
-  const [abriu, setAbriu] = useState<null | { abriu: boolean }>(null);
   const base = { id: pedido.id };
   const algum = Object.values(pode).some(Boolean);
   const fechar = () => setAberto("");
@@ -257,25 +235,6 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        {pode.email && email && (
-          <button type="button" className={BOTAO_COMPACTO}
-            title="Abre o e-mail pronto no Outlook na Web (nova aba) e baixa os anexos: a foto e a planilha preenchida"
-            onClick={() => setAbriu({ abriu: abrirNoOutlook(email) })}>
-            <Mail className="size-3.5" /> Abrir e-mail no Outlook
-          </button>
-        )}
-        {pode.email && email && (
-          <>
-            {email.foto && (
-              <a href={email.foto} download={email.fotoArquivo} className={BOTAO_LINHA} title="Anexo do e-mail: a foto do material">
-                <Download className="size-3.5" /> Baixar foto
-              </a>
-            )}
-            <a href={email.planilha} download={email.planilhaArquivo} className={BOTAO_LINHA} title="Anexo do e-mail: a planilha de inclusão preenchida">
-              <Download className="size-3.5" /> Baixar planilha
-            </a>
-          </>
-        )}
         {pode.enviar && (
           <button type="button" disabled={a.ocupado} onClick={() => void a.rodar({ ...base, acao: "enviar" })} className={BOTAO_LINHA}>
             <Check className="size-3.5" /> Marcar como enviado
@@ -291,7 +250,7 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
           <>
             <button type="button" disabled={a.ocupado} onClick={() => setAberto("editar")} className={BOTAO_LINHA}><Pencil className="size-3.5" /> Editar</button>
             <button type="button" disabled={a.ocupado} aria-label="Excluir pedido"
-              onClick={() => confirm("Excluir este pedido (e a foto anexada)?") && void a.rodar({ ...base, acao: "excluir" })}
+              onClick={() => confirm("Excluir este pedido?") && void a.rodar({ ...base, acao: "excluir" })}
               className="grid size-9 place-items-center rounded-lg text-texto-3 hover:bg-superficie-2 hover:text-[var(--selo-critico-texto)]">
               <Trash2 className="size-4" />
             </button>
@@ -299,23 +258,6 @@ export function AcoesPedido({ pedido, pode, email }: { pedido: PedidoTela; pode:
         )}
         {a.ocupado && <LoaderCircle className="size-4 animate-spin text-texto-3" aria-label="Gravando" />}
       </div>
-      {pode.email && email?.semDestinatarios && (
-        <p className="text-[12px] text-[var(--selo-critico-texto)]">Sem destinatários: preencha “Destinatários do e-mail” no topo da aba.</p>
-      )}
-      {pode.email && email && abriu && (
-        <p className="text-[12px] text-texto-3" role="status">
-          {abriu.abriu
-            ? <>O Outlook na Web abriu o e-mail numa aba nova. </>
-            : <>O navegador bloqueou a aba nova: <a href={email.web} target="_blank" rel="noopener noreferrer" className="font-medium text-acao underline-offset-2 hover:underline">abrir o e-mail no Outlook na Web</a>. </>}
-          O navegador não deixa um site anexar arquivos no Outlook, então <b>os anexos foram baixados</b>
-          ({email.foto ? <><a href={email.foto} download={email.fotoArquivo} className="font-medium text-acao underline-offset-2 hover:underline">foto</a> e </> : null}
-          <a href={email.planilha} download={email.planilhaArquivo} className="font-medium text-acao underline-offset-2 hover:underline">planilha preenchida</a>):
-          arraste-os da barra de downloads para o e-mail (ou, no Outlook, “Anexar” → pasta Downloads).
-          Depois de enviar, clique em “Marcar como enviado”.
-          {" "}Outras opções: <a href={email.mailto} className="font-medium text-acao underline-offset-2 hover:underline">abrir no programa de e-mail do PC</a> (anexe os mesmos arquivos)
-          {" "}ou <a href={email.eml} download className="font-medium text-acao underline-offset-2 hover:underline">baixar o e-mail já com os anexos (.eml)</a>.
-        </p>
-      )}
       {recado}
     </div>
   );

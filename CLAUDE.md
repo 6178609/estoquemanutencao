@@ -49,8 +49,10 @@
 - **Pedido de acesso só para quem não tem usuário (pedido do PCM, 17/11/2026):** a tela de entrada recusa o pedido de quem já
   tem usuário (mesmo Número Pessoal, também com zeros à esquerda, ou mesmo nome completo) e o segundo pedido da mesma pessoa
   enquanto o primeiro espera; a aprovação confere de novo (`jaTemUsuario` em `web/lib/auth/solicitacoes.ts`).
-- **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (com foto); o site só guarda e
-  rastreia. O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
+- **Cadastro de material (fluxo novo, pedido do usuário, 06/12/2026):** quem vê a aba lança o pedido (foto opcional desde 07/12/2026); o
+  site só guarda e rastreia. **Envio só por seleção (pedido do usuário, 07/12/2026):** o cartão não abre e-mail; o PCM marca um ou vários
+  pedidos no bloco "Enviar e-mail de inclusão" (`EnvioLote.tsx`) e sai um e-mail com todos e UMA planilha; **a foto não vai no e-mail**
+  (nem baixada nem no .eml). O PCM (marcado em Usuários, `aprova_pcm`; Terceiro nunca) clica "Abrir e-mail no Outlook": abre **sempre o Outlook na Web numa aba nova**
   (`outlook.office.com/mail/deeplink/compose?mailtouri=<mailto completo>`: os parâmetros soltos não levam o Cc; pedido do usuário,
   06/12/2026; `outlookWeb` em `email.ts`) com os destinatários da aba, o assunto padrão "MATERIAL IMPRODUTIVO -
   INCLUSÃO DE MATERIAL NO ALMOXARIFADO - SAP <n>" (vários: "- N ITENS - SAP a, b… e mais k") e o **texto no padrão do usuário** (07/12/2026): "Prezados, Bom Dia!", "@aprovador, gostaria de solicitar a inclusão dos itens abaixo.
