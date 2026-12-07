@@ -173,6 +173,13 @@
   `app/(app)/custos/_requisicoes/`), com o acesso da aba `custos`; `/requisicoes` redireciona para lá e o CSV `/api/requisicoes`
   confere `custos`. O id antigo `requisicoes` está em `ABAS_EXCLUIDAS` (quem só tinha Requisições na lista precisa ganhar Custos).
 
+## Peças vinculadas aos ativos (limpeza pelos manuais, pedido do usuário, 07/12/2026)
+- A lista `materiais` de cada ativo (`cadastro_equipamentos.json`) só leva peça com respaldo: a referência (REF do Sysmat) aparece no
+  manual anexado ao ativo ou a um equipamento superior (texto do PDF; os escaneados passaram por OCR), peça das listas conferidas do
+  fabricante (`conferidaNoManual` em `lib/dados/regrasVinculo.ts`) na máquina do modelo certo (listas de sobressalentes Golden só na
+  máquina, não em cada subconjunto), ou vínculo feito à mão. A regra automática **não roda mais** depois do envio da IH08/catálogo;
+  o que saiu está em `vinculos_removidos_2026-12-07.json` (repositório de dados, com a lista dos ativos sem manual).
+
 ## Custo dos materiais (base `custo_material`, pedido do usuário, 26/11/2026)
 - Preço médio do SAP (standard quando o médio é 0; os dois 0 = "sem preço") em `bases/CUSTO_MATERIAL.parquet`, enviado em Fontes de
   dados (recorte em `lib/leitura/custoMaterial.ts`, leitura `lib/dados/custo.ts` + `custoMaterial.ts`). Só quem vê a aba Custos
