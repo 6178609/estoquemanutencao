@@ -18,6 +18,10 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
   boas. 2ª rodada pelos conectores (Exa, Tavily, Parallel, Firecrawl, Nimble, TinyFish): 147 páginas, 95 baixadas, 23
   recusadas na revisão → **811 fotos boas**. Faltam ~204 itens sem foto (download falho ou recusada); próxima rodada pelos
   mesmos conectores e pela busca web quando o limite dela renovar, sem repetir `paginas_rejeitadas`.
+- **Fotos (rodada de 08/12/2026):** a rotina da madrugada só conferiu (sem chaves de busca) e o download agendado do GitHub não rodou
+  (disparado à mão). Rodada manual: 305 nunca buscados (Firecrawl, Exa, Tavily, Parallel, Nimble, busca web), 52 páginas com a REF exata
+  (peças compatíveis/de reposição descartadas), 28 baixadas, 7 recusadas na revisão → **21 fotos novas, 834 no total**. 24 páginas não
+  baixaram (loja bloqueia; o Firecrawl ficou sem crédito até 09/12). Fila: 883 já buscados sem achado + 4 não buscados.
 
 - **Dependências (07/12/2026):** atualizadas as dos PRs do Dependabot (Next 16.5, Playwright 1.65, Vitest 5.1, hyparquet etc.).
   Fica o aviso do `npm audit` em `cross-spawn` (só Windows, ferramenta de build: correção só na versão 8, quebraria o eslint) e
