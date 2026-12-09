@@ -1,8 +1,8 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CalendarCheck, CalendarDays, Factory, ImageDown, Pencil, Printer, Wrench } from "lucide-react";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CalendarCheck, CalendarDays, Factory, FileDown, ImageDown, Pencil, Wrench } from "lucide-react";
+import { type CSSProperties, useMemo, useState } from "react";
 
 import { Seletor } from "@/components/Campos";
 import { Gaveta } from "@/components/Gaveta";
@@ -14,9 +14,10 @@ import {
   diaDaSemana, formatarData, formatarHoras, formatarMinutos, mesCurto, periodoDaVisao, ROTULO_STATUS,
 } from "@/lib/agendaHh/regras";
 
-import { desenharCalendario } from "./calendarioImagem";
+import { desenharCalendario, pngDoCanvas } from "./calendarioImagem";
 import { SeletorPeriodo } from "./Comparativo";
 import { baixarArquivo } from "./folhaCanvas";
+import { pdfDeCanvas } from "./pdfDeImagem";
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const SEMANA_LONGA = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -72,42 +73,23 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
     return { turnos, adm };
   }, [cal]);
 
-  // compartilhar com o PCP: a mesma imagem (7 colunas, todas as máquinas) vai para o PNG e para o PDF (impressão)
+  // compartilhar com o PCP: a mesma folha (7 colunas, todas as máquinas) sai em PNG e em PDF A4 paisagem
   const [gerando, setGerando] = useState<"" | "png" | "pdf">("");
   const [erroExport, setErroExport] = useState("");
-  const [impressao, setImpressao] = useState("");
-  const imgImpressao = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const limpar = () => { document.documentElement.classList.remove("imprimir-calendario"); setImpressao(""); };
-    window.addEventListener("afterprint", limpar);
-    return () => window.removeEventListener("afterprint", limpar);
-  }, []);
-  useEffect(() => () => { if (impressao) URL.revokeObjectURL(impressao); }, [impressao]);
-  async function gerarImagem() {
-    return desenharCalendario({
-      datas, dias: cal.dias, alertas: alertasDia, emSequencia: soComProgramacao,
-      linhaSelecao: [`Período: ${formatarData(periodo.ini)} a ${formatarData(periodo.fim)}`, `Área: ${areaAtiva || "Todas as áreas"}`,
-        `Turno: ${turno ? OPCOES_TURNO[turno] : "Todos os turnos"}`].join("  •  "),
-      resumo: { maquinas: cal.maquinas, diasComProgramacao: cal.diasComProgramacao, atividades: cal.total },
-    });
-  }
   async function exportar(tipo: "png" | "pdf") {
     if (gerando) return;
     setGerando(tipo);
     setErroExport("");
     try {
-      const blob = await gerarImagem();
-      if (tipo === "png") baixarArquivo(`calendario-paradas-${periodo.ini}-a-${periodo.fim}.png`, blob);
-      else {
-        const url = URL.createObjectURL(blob);
-        setImpressao(url);
-        // imprime quando a imagem estiver carregada (o navegador oferece "Salvar como PDF")
-        requestAnimationFrame(() => {
-          const img = imgImpressao.current;
-          const imprimir = () => { document.documentElement.classList.add("imprimir-calendario"); window.print(); };
-          if (img?.complete && img.naturalWidth) imprimir(); else img?.addEventListener("load", imprimir, { once: true });
-        });
-      }
+      const canvas = await desenharCalendario({
+        datas, dias: cal.dias, alertas: alertasDia, emSequencia: soComProgramacao,
+        linhaSelecao: [`Período: ${formatarData(periodo.ini)} a ${formatarData(periodo.fim)}`, `Área: ${areaAtiva || "Todas as áreas"}`,
+          `Turno: ${turno ? OPCOES_TURNO[turno] : "Todos os turnos"}`].join("  •  "),
+        resumo: { maquinas: cal.maquinas, diasComProgramacao: cal.diasComProgramacao, atividades: cal.total },
+      });
+      const nome = `calendario-paradas-${periodo.ini}-a-${periodo.fim}`;
+      if (tipo === "png") baixarArquivo(`${nome}.png`, await pngDoCanvas(canvas));
+      else baixarArquivo(`${nome}.pdf`, await pdfDeCanvas(canvas));
     } catch (e) {
       setErroExport(e instanceof Error && e.message ? e.message : "Não foi possível gerar o arquivo.");
     } finally {
@@ -117,13 +99,6 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
 
   return (
     <div className="space-y-5">
-      <style>{"@media print{@page{size:A4 landscape;margin:6mm}"
-        + "html.imprimir-calendario body *:not(:has(.folha-calendario)):not(.folha-calendario):not(.folha-calendario *){display:none!important}"
-        + "html.imprimir-calendario main,html.imprimir-calendario main *:has(.folha-calendario){padding:0!important;margin:0!important;max-width:none!important}"
-        + "html.imprimir-calendario .folha-calendario{display:block!important}"
-        + ".folha-calendario img{width:100%;height:auto}}"}</style>
-      {/* eslint-disable-next-line @next/next/no-img-element -- imagem gerada no navegador (blob), só para imprimir */}
-      {impressao && <div className="folha-calendario hidden" aria-hidden><img ref={imgImpressao} src={impressao} alt="" /></div>}
       <Cartao className="p-4 sm:p-5">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
           <SeletorPeriodo periodo={periodo} aoMudar={setPeriodo} hoje={hoje} rotulo="calendario" />
@@ -144,7 +119,7 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
           </button>
           <button type="button" onClick={() => exportar("pdf")} disabled={!!gerando || !datas.length} aria-busy={gerando === "pdf"}
             className={`${BOTAO_SECUNDARIO} disabled:cursor-not-allowed disabled:opacity-60`}>
-            <Printer className="size-4" aria-hidden />{gerando === "pdf" ? "Preparando PDF…" : "Gerar PDF / imprimir"}
+            <FileDown className="size-4" aria-hidden />{gerando === "pdf" ? "Preparando PDF…" : "Baixar PDF (A4 deitado)"}
           </button>
           {erroExport && <span role="alert" className="text-[13px] text-[var(--selo-critico-texto)]">{erroExport}</span>}
         </div>

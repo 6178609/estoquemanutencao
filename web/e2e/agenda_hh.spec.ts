@@ -84,12 +84,14 @@ test("controle de HH: calendário mostra só a máquina raiz e abre as atividade
   expect(erros).toEqual([]);
 });
 
-test("controle de HH: calendário baixa a imagem PNG para compartilhar (demonstração)", async ({ page }) => {
+test("controle de HH: calendário baixa a imagem PNG e o PDF para compartilhar (demonstração)", async ({ page }) => {
   const erros = await entrarNaDemo(page);
   await telaAbriu(page, "/agenda_hh?visao=Calend%C3%A1rio");
   const [arquivo] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar imagem PNG" }).click()]);
   expect(arquivo.suggestedFilename()).toMatch(/^calendario-paradas-\d{4}-\d{2}-\d{2}-a-\d{4}-\d{2}-\d{2}\.png$/);
   if (process.env.SALVAR_PNG) await arquivo.saveAs(process.env.SALVAR_PNG);
-  await expect(page.getByRole("button", { name: "Gerar PDF / imprimir" })).toBeEnabled();
+  const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar PDF (A4 deitado)" }).click()]);
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
+  if (process.env.SALVAR_PDF) await pdf.saveAs(process.env.SALVAR_PDF);
   expect(erros).toEqual([]);
 });
