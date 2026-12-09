@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { AlertTriangle, CalendarCheck, CalendarDays, Factory, Pencil, Wrench } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 
 import { Seletor } from "@/components/Campos";
 import { Gaveta } from "@/components/Gaveta";
@@ -32,7 +32,7 @@ type Aberto = { dia: string; maquina?: string } | null;
 
 /**
  * Calendário da programação por máquina raiz (pedido do usuário, 09/12/2026): no dia aparece só a máquina (raiz da árvore do
- * IH08); tocar nela abre as atividades daquele dia em todos os componentes. Quadros de altura fixa, para o mês caber uniforme,
+ * IH08); tocar nela abre as atividades daquele dia em todos os componentes. Quadros de mesma altura (a do dia mais cheio), com todas as máquinas,
  * divididos ao meio: em cima o 1º turno, embaixo o 2º turno e o Administrativo no meio, pegando os dois.
  */
 export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} }: {
@@ -59,6 +59,16 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
   const datas = soComProgramacao ? cal.datas.filter((d) => cal.dias.has(d) || alertasDia.has(d)) : cal.datas;
   const maquinasAbertas = aberto ? (cal.dias.get(aberto.dia) ?? []).filter((m) => !aberto.maquina || m.chave === aberto.maquina) : [];
   const editar = aoAbrir ? (id: string) => { setAberto(null); aoAbrir(id); } : undefined;
+  // todas as máquinas aparecem (sem "+N"); a altura das faixas é a do dia mais cheio do período, para os quadros ficarem iguais
+  const linhas = useMemo(() => {
+    let turnos = 1, adm = 0;
+    for (const ms of cal.dias.values()) {
+      const f = faixasDoDia(ms);
+      turnos = Math.max(turnos, f["1"].length, f["2"].length);
+      adm = Math.max(adm, f.adm.length);
+    }
+    return { turnos, adm };
+  }, [cal]);
 
   return (
     <div className="space-y-5">
@@ -102,7 +112,7 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
         <ol className={clsx("grid grid-cols-1 gap-2 sm:grid-cols-2", !soComProgramacao && "lg:grid-cols-7")}>
           {!soComProgramacao && Array.from({ length: vazios }, (_, i) => <li key={`v${i}`} aria-hidden className="hidden lg:block" />)}
           {datas.map((d) => (
-            <Dia key={d} data={d} hoje={hoje} maquinas={cal.dias.get(d) ?? []} alertas={alertasDia.get(d) ?? []}
+            <Dia key={d} data={d} hoje={hoje} linhas={linhas} maquinas={cal.dias.get(d) ?? []} alertas={alertasDia.get(d) ?? []}
               aoAbrirMaquina={(chave) => setAberto({ dia: d, maquina: chave })} aoAbrirDia={() => setAberto({ dia: d })} />
           ))}
         </ol>
@@ -132,8 +142,8 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} 
   );
 }
 
-function Dia({ data, hoje, maquinas, alertas, aoAbrirMaquina, aoAbrirDia }: {
-  data: string; hoje: string; maquinas: MaquinaDoDia[]; alertas: Alerta[]; aoAbrirMaquina: (chave: string) => void; aoAbrirDia: () => void;
+function Dia({ data, hoje, linhas, maquinas, alertas, aoAbrirMaquina, aoAbrirDia }: {
+  data: string; hoje: string; linhas: { turnos: number; adm: number }; maquinas: MaquinaDoDia[]; alertas: Alerta[]; aoAbrirMaquina: (chave: string) => void; aoAbrirDia: () => void;
 }) {
   const w = diaDaSemana(data);
   const fimDeSemana = w === 0 || w === 6;
@@ -141,11 +151,12 @@ function Dia({ data, hoje, maquinas, alertas, aoAbrirMaquina, aoAbrirDia }: {
   const total = maquinas.reduce((s, m) => s + m.minutos, 0);
   const nomesAlerta = new Set(alertas.map((a) => a.nome.toLocaleLowerCase("pt-BR")));
   const faixas = faixasDoDia(maquinas);
-  const chip = { nomesAlerta, aoAbrirMaquina, aoAbrirDia };
+  const chip = { nomesAlerta, aoAbrirMaquina };
   return (
     <li aria-current={ehHoje ? "date" : undefined}
-      className={clsx("flex min-h-[4.5rem] min-w-0 flex-col overflow-hidden rounded-xl border p-2 sm:h-[16rem]",
-        alertas.length ? "border-2 border-[var(--st-critico)]" : ehHoje ? "border-2 border-[var(--acao)]" : "border-borda",
+      className={clsx("flex min-h-[4.5rem] min-w-0 flex-col rounded-xl border p-2",
+        // destaque por anel (não muda a altura do quadro)
+        alertas.length ? "border-[var(--st-critico)] ring-1 ring-inset ring-[var(--st-critico)]" : ehHoje ? "border-[var(--acao)] ring-1 ring-inset ring-[var(--acao)]" : "border-borda",
         fimDeSemana && !maquinas.length ? "bg-superficie-2" : "bg-superficie")}>
       <div className="flex items-center justify-between gap-1">
         <button type="button" onClick={aoAbrirDia} disabled={!maquinas.length && !alertas.length}
@@ -170,42 +181,41 @@ function Dia({ data, hoje, maquinas, alertas, aoAbrirMaquina, aoAbrirDia }: {
         // metade de cima = 1º turno, de baixo = 2º turno; o Administrativo fica no meio, sobre a linha, pegando os dois
         <div className="relative mt-1 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-y-1">
           <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-borda-forte" />
-          <Faixa rotulo="1º turno" itens={faixas["1"]} max={2} {...chip} />
-          {faixas.adm.length > 0 ? <Faixa rotulo="Administrativo" itens={faixas.adm} max={1} adm {...chip} /> : <span />}
-          <Faixa rotulo="2º turno" itens={faixas["2"]} max={2} {...chip} />
+          <Faixa rotulo="1º turno" itens={faixas["1"]} linhas={linhas.turnos} {...chip} />
+          {linhas.adm > 0 ? <Faixa rotulo="Administrativo" itens={faixas.adm} linhas={linhas.adm} adm {...chip} /> : <span />}
+          <Faixa rotulo="2º turno" itens={faixas["2"]} linhas={linhas.turnos} {...chip} />
         </div>
       )}
     </li>
   );
 }
 
-/** Uma faixa do quadro do dia (turno): até `max` máquinas; com mais, `max − 1` e o "+N" que abre o dia. */
-function Faixa({ rotulo, itens, max, adm, nomesAlerta, aoAbrirMaquina, aoAbrirDia }: {
-  rotulo: string; itens: MaquinaNaFaixa[]; max: number; adm?: boolean; nomesAlerta: Set<string>;
-  aoAbrirMaquina: (chave: string) => void; aoAbrirDia: () => void;
+/**
+ * Uma faixa do quadro do dia (turno) com TODAS as máquinas raiz que param nela (pedido do usuário, 09/12/2026: o PCP precisa ver todas as máquinas que vão parar, sem resumo "+N").
+ * `linhas` = o maior número de máquinas da faixa no período: a altura mínima é a mesma em todos os dias (quadros iguais).
+ */
+function Faixa({ rotulo, itens, linhas, adm, nomesAlerta, aoAbrirMaquina }: {
+  rotulo: string; itens: MaquinaNaFaixa[]; linhas: number; adm?: boolean; nomesAlerta: Set<string>;
+  aoAbrirMaquina: (chave: string) => void;
 }) {
-  const visiveis = itens.length > max ? itens.slice(0, max - 1) : itens, resto = itens.length - visiveis.length;
+  const altura = `calc(${adm ? 0 : 1}rem + ${linhas} * 2.375rem)`;
   return (
-    <div className={clsx("relative flex min-h-0 flex-col gap-0.5 overflow-hidden", adm && "z-[1]")} role="group" aria-label={rotulo}>
+    <div className={clsx("relative flex flex-col gap-0.5 sm:min-h-[var(--altura-faixa)]", adm && "z-[1]")} role="group" aria-label={rotulo}
+      style={{ "--altura-faixa": altura } as CSSProperties}>
       {!adm && <span className="text-[10.5px] font-semibold uppercase leading-4 tracking-[0.05em] text-texto-3">{rotulo}</span>}
-      {visiveis.map((m) => (
+      {itens.map((m) => (
         <button key={m.chave} type="button" onClick={() => aoAbrirMaquina(m.chave)}
           title={`${m.nome} — ${rotulo}: ${m.atividades} atividade(s), ${formatarMinutos(m.minutos)}`}
-          className={clsx("flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 rounded-md border border-l-4 px-1.5 text-left transition hover:border-borda-forte sm:min-h-7",
+          className={clsx("flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 rounded-md border border-l-4 px-1.5 text-left transition hover:border-borda-forte sm:min-h-[2.25rem]",
             BORDA_STATUS[m.status] ?? "border-l-[var(--texto-4)]", adm ? "border-dashed border-borda-forte" : "border-borda",
             m.tecnicos.some((t) => nomesAlerta.has(t.toLocaleLowerCase("pt-BR"))) ? "bg-[var(--selo-critico-fundo)]" : adm ? "bg-superficie" : "bg-superficie-2")}>
           {adm && <span className="shrink-0 rounded bg-superficie-2 px-1 text-[9.5px] font-semibold uppercase text-texto-3" title="Administrativo (pega os dois turnos)">ADM</span>}
-          <span className="min-w-0 flex-1 truncate text-[11.5px] font-semibold leading-tight text-texto">{m.nome}</span>
+          <span className="min-w-0 flex-1 py-0.5 text-[11.5px] font-semibold leading-tight text-texto line-clamp-2 break-words">{m.nome}</span>
           {/* na grade de 7 colunas o nome tem prioridade; o tempo fica na dica e na gaveta */}
           <span className="num shrink-0 text-[10.5px] text-texto-3 lg:hidden">{formatarMinutos(m.minutos)}</span>
         </button>
       ))}
       {!itens.length && !adm && <span className="text-[11px] leading-4 text-texto-4">—</span>}
-      {resto > 0 && (
-        <button type="button" onClick={aoAbrirDia} className="min-h-11 shrink-0 rounded-md text-left text-[11.5px] font-medium text-acao transition hover:underline sm:min-h-6">
-          + {resto} máquina{resto > 1 ? "s" : ""}
-        </button>
-      )}
     </div>
   );
 }
