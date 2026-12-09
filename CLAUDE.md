@@ -237,6 +237,11 @@
 - Peças: `app/manifest.ts` (nome, cores, atalhos Painel/Estoque/Controle de HH/Suporte), ícones em `public/app/` (192, 512, maskable,
   apple-touch 180), `appleWebApp` no `app/layout.tsx`, botão `BotaoInstalar` (`components/AppInstalavel.tsx`) no menu e na entrada
   (no iPhone mostra o passo a passo), `RegistrarApp` registra `public/sw.js` só em produção. Teste `e2e/app_pwa.spec.ts`.
+- **Atualizou o site, atualiza o app (pedido do usuário, 09/12/2026):** o build grava `public/app/versao.json` (commit do deploy,
+  `scripts/versao-app.mjs`; fora do git) e embute a mesma versão (`NEXT_PUBLIC_VERSAO_APP` no `next.config.ts`). O `RegistrarApp`
+  confere ao abrir, ao voltar para o app e a cada 5 min (arquivo fora do proxy: não renova a sessão); com deploy novo, recarrega sozinho
+  ao voltar para o app (se ninguém está digitando) ou mostra o aviso "Atualizar". O service worker é registrado com `?v=<versão>` e
+  nunca guarda o `versao.json`. Toda publicação vale para site e app ao mesmo tempo, sem passo extra.
 - **Segurança do service worker (inegociável):** só guarda `/offline.html`, os ícones de `/app/` e os estáticos com hash de
   `/_next/static/` (até 200); página, `/api`, foto e documento nunca vão para o cache do aparelho. Mudança no `sw.js` = trocar `VERSAO`.
 - Loja (Play Store/App Store): o mesmo app pode ser empacotado (TWA/Bubblewrap ou PWABuilder no Android; Capacitor/PWABuilder no iOS),

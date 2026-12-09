@@ -3,7 +3,7 @@
  * para o cache do aparelho. Guarda só a página "sem conexão", os ícones e os arquivos estáticos versionados do Next
  * (/_next/static, nomes com hash: nunca mudam). Página sem internet → "sem conexão". Trocar VERSAO limpa o cache antigo.
  */
-const VERSAO = "pcm-app-v1";
+const VERSAO = "pcm-app-v2";
 const BASICOS = ["/offline.html", "/app/icone-192.png", "/app/icone-512.png"];
 const MAX_ESTATICOS = 200; // chunks de deploys antigos não se acumulam: ficam os mais recentes
 
@@ -26,6 +26,8 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).catch(() => caches.match("/offline.html").then((r) => r || Response.error())));
     return;
   }
+  // versão publicada (o app confere para se atualizar): sempre da rede, nunca guardada
+  if (url.pathname === "/app/versao.json") return;
   // ícones do app: da rede primeiro (um ícone novo aparece), o cache só sem internet
   if (url.pathname.startsWith("/app/")) {
     e.respondWith(fetch(req).then((r) => {

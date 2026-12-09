@@ -1,4 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { NextConfig } from "next";
+
+/** Versão deste build (gravada por scripts/versao-app.mjs): o app compara com public/app/versao.json e se atualiza sozinho. */
+function versaoDoApp(): string {
+  try { return String(JSON.parse(readFileSync(join(process.cwd(), "public", "app", "versao.json"), "utf8")).versao || "dev"); } catch { return "dev"; }
+}
 
 const seguranca = [
   { key: "X-Frame-Options", value: "DENY" },
@@ -34,6 +42,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_VERSAO_APP: versaoDoApp() },
   // pasta de build própria por servidor local (várias telas testadas ao mesmo tempo); na Vercel fica o padrão
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   // o leitor de parquet e os compressores rodam só no servidor
