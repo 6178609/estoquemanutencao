@@ -18,6 +18,9 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
   boas. 2ª rodada pelos conectores (Exa, Tavily, Parallel, Firecrawl, Nimble, TinyFish): 147 páginas, 95 baixadas, 23
   recusadas na revisão → **811 fotos boas**. Faltam ~204 itens sem foto (download falho ou recusada); próxima rodada pelos
   mesmos conectores e pela busca web quando o limite dela renovar, sem repetir `paginas_rejeitadas`.
+- **Login mais rápido (09/12/2026):** a demora era o clique em "Entrar" (gravar a sessão no GitHub, 1–3 s, mais reler o repositório e
+  passar por "/"). Agora não relê nada depois de gravar e vai direto à primeira aba (~1 s a menos). Ficou a gravação da sessão (~1 s);
+  liberar a entrada antes de gravar (sessão assinada, segredo `SESSAO_SEGREDO` novo na Vercel) só se ainda estiver lento — decisão do usuário.
 - **Fotos (rodada de 08/12/2026):** a rotina da madrugada só conferiu (sem chaves de busca) e o download agendado do GitHub não rodou
   (disparado à mão). Rodada manual: 305 nunca buscados (Firecrawl, Exa, Tavily, Parallel, Nimble, busca web), 52 páginas com a REF exata
   (peças compatíveis/de reposição descartadas), 28 baixadas, 7 recusadas na revisão → **21 fotos novas, 834 no total**. 24 páginas não

@@ -145,6 +145,7 @@ export async function versaoCadastro(nome: string, fresco = false): Promise<stri
 /**
  * Leitura (com cache pela versão do cadastro). fresco=true confere a versão de agora (ex.: a sessão gravada há pouco
  * por outra instância do servidor). Se a leitura falhar, vale o último conteúdo lido por até 10 min.
+ * NÃO mude o objeto devolvido: é o do cache, e a gravação seguinte parte dele (copie antes de alterar).
  */
 export async function lerCadastro(nome: string, opcoes: { fresco?: boolean } = {}): Promise<Cadastro> {
   const a = armazem();
