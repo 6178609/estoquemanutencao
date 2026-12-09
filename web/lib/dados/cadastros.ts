@@ -20,7 +20,9 @@ export type Cadastro = Record<string, Item>;
 export type Alteracao = (atual: Item | undefined) => Item | null | undefined;
 
 const CAMPOS_DE_EDICAO = new Set(["atualizado_em", "atualizado_por"]);
-const g = globalThis as unknown as { __cmCadastros?: Map<string, { versao: string; dados: Cadastro; em: number }>; __cmBackups?: Set<string> };
+const g = globalThis as unknown as {
+  __cmCadastros?: Map<string, { versao: string; dados: Cadastro; em: number; bruto?: Uint8Array }>; __cmBackups?: Set<string>;
+};
 const cache = (g.__cmCadastros ??= new Map());
 const backupsFeitos = (g.__cmBackups ??= new Set());
 
@@ -55,8 +57,8 @@ interface Lido { dados: Cadastro; versao: string; bruto?: Uint8Array }
 interface Armazem {
   versao(nome: string, fresco?: boolean): Promise<string | undefined>;
   ler(nome: string): Promise<Lido | null>;
-  /** Grava se a versão ainda é `versao` (null = novo); false = alguém gravou antes. */
-  gravar(nome: string, dados: Cadastro, versao: string | null, usuario: string, anterior: Lido | null): Promise<boolean>;
+  /** Grava se a versão ainda é `versao` (null = novo); false = alguém gravou antes. Gravou: o lido novo, se a versão é conhecida. */
+  gravar(nome: string, dados: Cadastro, versao: string | null, usuario: string, anterior: Lido | null): Promise<boolean | Lido>;
 }
 
 export const BACKUP_DIAS = 60;
@@ -115,7 +117,9 @@ class ArmazemArquivos implements Armazem {
       depoisDaResposta(() => limparBackupsAntigos(f, dia));
     }
     const bytes = new TextEncoder().encode(JSON.stringify(dados, null, 1));
-    return this.f.gravarCondicional(caminho(nome), bytes, versao, `Central de Manutenção: ${nome}`);
+    const r = await this.f.gravarCondicional(caminho(nome), bytes, versao, `Central de Manutenção: ${nome}`);
+    // versão nova conhecida: devolve o conteúdo como uma leitura (cópia desserializada dos bytes gravados)
+    return typeof r === "string" ? { dados: decodificar(nome, bytes), versao: r, bruto: bytes } : r;
   }
 }
 
@@ -141,6 +145,7 @@ export async function versaoCadastro(nome: string, fresco = false): Promise<stri
 /**
  * Leitura (com cache pela versão do cadastro). fresco=true confere a versão de agora (ex.: a sessão gravada há pouco
  * por outra instância do servidor). Se a leitura falhar, vale o último conteúdo lido por até 10 min.
+ * NÃO mude o objeto devolvido: é o do cache, e a gravação seguinte parte dele (copie antes de alterar).
  */
 export async function lerCadastro(nome: string, opcoes: { fresco?: boolean } = {}): Promise<Cadastro> {
   const a = armazem();
@@ -155,7 +160,7 @@ export async function lerCadastro(nome: string, opcoes: { fresco?: boolean } = {
     }
     const lido = await a.ler(nome);
     if (!lido) return {};
-    cache.set(nome, { versao: lido.versao, dados: lido.dados, em: Date.now() });
+    cache.set(nome, { versao: lido.versao, dados: lido.dados, em: Date.now(), bruto: lido.bruto });
     return lido.dados;
   } catch (e) {
     if (c && Date.now() - c.em <= RESERVA_MS) return c.dados;
@@ -185,7 +190,12 @@ export async function gravarCadastroLote(
     return;
   }
   for (let tentativa = 0; tentativa < 5; tentativa++) {
-    const lido = await a.ler(nome);
+    // 1ª tentativa: o conteúdo guardado vale se a versão ainda é a da lista (a gravação é condicionada a ela; se
+    // alguém gravou no meio, o GitHub recusa e a próxima tentativa relê). Economiza uma leitura (ex.: no login).
+    const c = tentativa === 0 ? cache.get(nome) : undefined;
+    const lido: Lido | null = c?.bruto && c.versao === (await a.versao(nome).catch(() => undefined))
+      ? { dados: c.dados, versao: c.versao, bruto: c.bruto }
+      : await a.ler(nome);
     const atual: Cadastro = lido ? structuredClone(lido.dados) : {};
     const agora = new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
     for (const [k, valor] of Object.entries(itens)) {
@@ -204,8 +214,11 @@ export async function gravarCadastroLote(
       if (!dados) delete atual[k];
       else atual[k] = { ...dados, atualizado_em: agora, atualizado_por: usuario };
     }
-    if (await a.gravar(nome, atual, lido?.versao ?? null, usuario, lido)) {
-      cache.delete(nome);
+    const gravado = await a.gravar(nome, atual, lido?.versao ?? null, usuario, lido);
+    if (gravado) {
+      // com a versão nova em mãos, a próxima leitura não precisa ir ao repositório
+      if (typeof gravado === "object") cache.set(nome, { versao: gravado.versao, dados: gravado.dados, em: Date.now(), bruto: gravado.bruto });
+      else cache.delete(nome);
       return;
     }
     await new Promise((ok) => setTimeout(ok, 300 * (tentativa + 1)));

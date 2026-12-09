@@ -239,6 +239,10 @@
   com import dinâmico; listas longas paginadas no servidor (50) ou virtualizadas (`@tanstack/react-virtual`); busca com debounce.
 - **Rastreio (OpenTelemetry):** `web/instrumentation.ts` com `@vercel/otel` (trechos em Observability → Traces na Vercel); pedido ao
   repositório de dados acima de 3 s vai ao log como "pedido lento" (`LENTO_MS` em `lib/dados/fonte.ts`, sem o nome do repositório).
+- **Login rápido (09/12/2026):** gravar no repositório de dados não relista a árvore nem relê o arquivo (o sha devolvido pelo PUT
+  corrige a lista guardada, com contador de geração; o cadastro gravado fica no cache e a gravação seguinte parte dele se a versão
+  confere — conflito relê); quem entra vai direto a `destinoInicial(u)` (`lib/auth/acesso.ts`). Testes `testes/loginRapido.test.ts`.
+  Não mudar o objeto devolvido por `lerCadastro`.
 - Cargas independentes do servidor vão em `Promise.all`; imagens fora da tela com `loading="lazy" decoding="async"`.
 - Teste de celular em rede lenta (3G rápido + CPU 4×) em `e2e/celular.spec.ts`.
 - Não se aplicam (sem banco de dados: os dados são um repositório GitHub com cache em memória): Redis, índices, N+1, pool, fila; IA por

@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { registrar } from "@/lib/auditoria";
+import { destinoInicial } from "@/lib/auth/acesso";
 import { entrar, entrarDemo } from "@/lib/auth/sessao";
 import { normalizarLogin } from "@/lib/auth/senha";
 import { caminhoDeVolta } from "@/lib/auth/volta";
@@ -20,10 +21,11 @@ export async function acaoEntrar(_: EstadoEntrada, form: FormData): Promise<Esta
   const login = String(form.get("login") || "");
   const senha = String(form.get("senha") || "");
   if (!login.trim() || !senha) return { erro: "Informe seu NP e a senha.", login };
-  const erro = await entrar(login, senha, form.get("manter") === "on");
-  if (erro) return { erro, login };
-  // volta à página que a pessoa abriu sem estar logada (ex.: o QR da UBM); só caminho interno
-  redirect(caminhoDeVolta(form.get("volta")) || "/");
+  const r = await entrar(login, senha, form.get("manter") === "on");
+  if (typeof r === "string") return { erro: r, login };
+  // volta à página que a pessoa abriu sem estar logada (ex.: o QR da UBM); só caminho interno. Senão vai direto à
+  // primeira aba (passar por "/" conferia a sessão de novo e custava mais uma ida ao repositório de dados)
+  redirect(caminhoDeVolta(form.get("volta")) || destinoInicial(r));
 }
 
 export async function acaoDemo(form: FormData) {
@@ -46,8 +48,8 @@ export async function acaoPrimeiroAdmin(_: EstadoPrimeiro, form: FormData): Prom
   const r = await criarPrimeiroAdmin(d);
   if (r.erro) return { erro: r.erro, nome: d.nome, login: d.login, funcao: d.funcao };
   registrar(r.login, "primeiro_admin", r.login);
-  const erro = await entrar(r.login, d.senha, true);
-  if (erro) return { erro, nome: d.nome, login: d.login, funcao: d.funcao };
+  const entrou = await entrar(r.login, d.senha, true);
+  if (typeof entrou === "string") return { erro: entrou, nome: d.nome, login: d.login, funcao: d.funcao };
   redirect("/usuarios?primeiro=1");
 }
 

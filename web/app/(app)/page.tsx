@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { podeVer } from "@/lib/auth/acesso";
+import { destinoInicial } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
-import { GRUPOS } from "@/lib/navegacao";
 
 export const dynamic = "force-dynamic";
 
@@ -11,8 +10,5 @@ export const dynamic = "force-dynamic";
  * (quem tem o Estoque e não tem o Painel vai direto para o Estoque; quem não tem nenhuma aba, para Minha conta).
  */
 export default async function Inicio() {
-  const u = await exigir();
-  if (!podeVer(u, "painel") && podeVer(u, "estoque")) redirect("/estoque");
-  const aba = GRUPOS.flatMap((g) => g.abas).find((a) => !a.oculta && podeVer(u, a.id));
-  redirect(aba?.rota ?? "/conta");
+  redirect(destinoInicial(await exigir()));
 }

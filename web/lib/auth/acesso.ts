@@ -7,7 +7,7 @@
  *   conta antiga sem função: administrador vê todas, os demais Estoque e Suporte Técnico.
  * Minha conta é de todos; Usuários, só de administrador (não são abas).
  */
-import { ABAS_EXCLUIDAS, TODAS } from "../navegacao";
+import { ABAS_EXCLUIDAS, GRUPOS, TODAS } from "../navegacao";
 
 export const FUNCOES: Record<string, string> = { lider: "Líder de manutenção", analista: "Analista", manutentor: "Manutentor", terceiro: "Terceiro" };
 export const PERFIS: Record<string, string> = { admin: "Administrador", editor: "Editor", leitor: "Leitor" };
@@ -116,4 +116,15 @@ export function podeEditarSuporte(u: Usuario | null): boolean {
 
 export function nomeFuncao(u: Usuario | null): string {
   return (u?.funcao && FUNCOES[u.funcao]) || "sem função definida";
+}
+
+/**
+ * Para onde vai quem abre o Início ou acabou de entrar: o Painel; quem não vê o Painel e vê o Estoque, o Estoque; senão a
+ * primeira aba que vê no menu; sem nenhuma, Minha conta. A mesma regra serve à página "/" e ao login (que vai direto,
+ * sem passar por "/").
+ */
+export function destinoInicial(u: Usuario | null): string {
+  if (!podeVer(u, "painel") && podeVer(u, "estoque")) return "/estoque";
+  const aba = GRUPOS.flatMap((g) => g.abas).find((a) => !a.oculta && podeVer(u, a.id));
+  return aba?.rota ?? "/conta";
 }

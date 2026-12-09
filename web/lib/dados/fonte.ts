@@ -29,8 +29,11 @@ export interface Fonte {
   /** Quando a lista de versões guardada foi lida (ms); só o GitHub guarda (0 = nunca). */
   listadoEm?(): number;
   ler(caminho: string): Promise<Lido | null>;
-  /** Grava só se a versão ainda é `versao` (null = arquivo novo). false = alguém gravou antes (releia). */
-  gravarCondicional(caminho: string, bytes: Uint8Array, versao: string | null, mensagem: string): Promise<boolean>;
+  /**
+   * Grava só se a versão ainda é `versao` (null = arquivo novo). false = alguém gravou antes (releia). Gravou: true, ou
+   * a versão nova do arquivo quando a fonte a conhece (o GitHub devolve o sha), para o cache não precisar reler.
+   */
+  gravarCondicional(caminho: string, bytes: Uint8Array, versao: string | null, mensagem: string): Promise<boolean | string>;
   /** Apaga o arquivo (se ainda estiver na versão informada). */
   apagar(caminho: string, versao: string, mensagem: string): Promise<boolean>;
 }
@@ -53,6 +56,8 @@ class GitHub implements Fonte {
   modo = "github" as const;
   descricao: string;
   private cacheVersoes: { em: number; mapa: Map<string, string> } | null = null;
+  /** Sobe a cada gravação: uma lista pedida antes dela não substitui a lista já corrigida pela gravação. */
+  private geracao = 0;
 
   constructor(private repo: string, private token: string, private ramo: string) {
     this.descricao = `Repositório de dados ${repo}`;
@@ -142,12 +147,14 @@ class GitHub implements Fonte {
   private reserva: Map<string, string> | null = null;
 
   private async listar(): Promise<Map<string, string>> {
+    const geracao = this.geracao;
     const r = await this.pedir(`/repos/${this.repo}/git/trees/${encodeURIComponent(this.ramo)}?recursive=1`, {}, 3, TEMPO_LISTA_MS);
     if (r.status === 404 || r.status === 409) return new Map();
     if (!r.ok) throw new FonteErro(`Erro ${r.status} ao listar o repositório de dados.`);
     const j = (await r.json()) as { tree?: { path: string; type: string; sha: string }[] };
     const mapa = new Map<string, string>();
     for (const it of j.tree || []) if (it.type === "blob") mapa.set(it.path, it.sha);
+    if (geracao !== this.geracao) return mapa; // houve gravação no meio: esta lista pode ser anterior a ela
     this.cacheVersoes = { em: Date.now(), mapa };
     this.reserva = mapa;
     return mapa;
@@ -181,9 +188,18 @@ class GitHub implements Fonte {
     };
     if (versao) corpo.sha = versao;
     // tempo esgotado: o GitHub pode ter gravado mesmo assim — a lista de versões é relida antes do próximo uso
+    this.geracao++;
     const r = await this.pedir(this.url(caminho), { method: "PUT", body: JSON.stringify(corpo) }, 1)
       .catch((e) => { this.cacheVersoes = null; throw e; });
+    this.geracao++;
     if (r.ok) {
+      // o GitHub devolve o sha novo do arquivo: corrige só ele na lista guardada, sem relistar o repositório inteiro
+      // (antes, toda gravação — até o login — obrigava a próxima página a relistar e reler)
+      const sha = ((await r.json().catch(() => null)) as { content?: { sha?: unknown } } | null)?.content?.sha;
+      if (typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)) {
+        this.cacheVersoes?.mapa.set(caminho, sha);
+        return sha;
+      }
       this.cacheVersoes = null;
       return true;
     }
@@ -195,6 +211,7 @@ class GitHub implements Fonte {
   }
 
   async apagar(caminho: string, versao: string, mensagem: string) {
+    this.geracao++;
     const r = await this.pedir(this.url(caminho), { method: "DELETE",
       body: JSON.stringify({ message: mensagem, sha: versao, branch: this.ramo }) }, 1)
       .catch((e) => { this.cacheVersoes = null; throw e; });
