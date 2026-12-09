@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { AbasVisao } from "@/components/PaginaWcm";
 import { Cabecalho, Pagina } from "@/components/ui";
-import { apontamentosIw47, lerAgendaHh, listaEquipamentos } from "@/lib/agendaHh/dados";
+import { apontamentosIw47, lerAgendaHh, listaEquipamentos, raizesDaAgenda } from "@/lib/agendaHh/dados";
 import { hojeIso } from "@/lib/agendaHh/regras";
 import { podeEditar } from "@/lib/auth/acesso";
 import { exigir } from "@/lib/auth/sessao";
@@ -35,8 +35,10 @@ export default async function ControleHh(props: { searchParams: Promise<Record<s
   const visao = VISOES.includes(param(params, "visao")) ? param(params, "visao") : VISOES[0];
   const edita = podeEditar(u) && !u.demo;
   const precisaEquip = edita && (visao === "Programação" || visao === "Calendário");
-  const [{ tecnicos, programacoes }, equipamentos, iw47] = await Promise.all([lerAgendaHh(), precisaEquip ? listaEquipamentos() : Promise.resolve([]),
-    visao === "Manutentores" ? apontamentosIw47() : Promise.resolve(null)]);
+  const agenda = lerAgendaHh();
+  const [{ tecnicos, programacoes }, equipamentos, iw47, raizes] = await Promise.all([agenda, precisaEquip ? listaEquipamentos() : Promise.resolve([]),
+    visao === "Manutentores" ? apontamentosIw47() : Promise.resolve(null),
+    visao === "Calendário" ? agenda.then((a) => raizesDaAgenda(a.programacoes)) : Promise.resolve({})]);
   const hoje = hojeIso();
 
   return (
@@ -57,7 +59,7 @@ export default async function ControleHh(props: { searchParams: Promise<Record<s
         {visao === "Cobertura" && <Cobertura tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} />}
         {visao === "Equipe" && <Equipe params={params} edita={edita} />}
         {iw47 && <Manutentores tecnicos={tecnicos} programacoes={programacoes} {...iw47} hoje={hoje} params={params} />}
-        {visao === "Calendário" && <CalendarioEditavel tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} edita={edita} equipamentos={equipamentos} />}
+        {visao === "Calendário" && <CalendarioEditavel tecnicos={tecnicos} programacoes={programacoes} hoje={hoje} edita={edita} equipamentos={equipamentos} raizes={raizes} />}
       </div>
     </Pagina>
   );

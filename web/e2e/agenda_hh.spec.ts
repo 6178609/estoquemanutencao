@@ -61,3 +61,25 @@ test("controle de HH: abre e troca as sub-abas (demonstração)", async ({ page 
   }
   expect(erros).toEqual([]);
 });
+
+test("controle de HH: calendário mostra só a máquina raiz e abre as atividades do dia (demonstração)", async ({ page }) => {
+  const erros = await entrarNaDemo(page);
+  await telaAbriu(page, "/agenda_hh?visao=Calend%C3%A1rio");
+  const cal = page.getByRole("region", { name: "Calendário de programação" });
+  // componentes (motor, sensor, redutor) não aparecem soltos: ficam dentro da máquina raiz
+  await expect(cal.getByText(/^Motor elétrico/)).toHaveCount(0);
+  const maquina = cal.getByRole("button", { name: /^Prensa hidráulica 01|^Injetora 01|^Esteira de montagem 01|^Compressor 01/ }).first();
+  await expect(maquina).toBeVisible();
+  // quadro do dia dividido: 1º turno em cima, 2º turno embaixo
+  await expect(cal.getByRole("group", { name: "1º turno" }).first()).toBeVisible();
+  await expect(cal.getByRole("group", { name: "2º turno" }).first()).toBeVisible();
+  // quadros do dia com a mesma altura (a partir do tablet; no celular, dia vazio fica baixo)
+  const alturas = await cal.locator("ol > li:not([aria-hidden])").evaluateAll((ls) => [...new Set(ls.map((l) => Math.round(l.getBoundingClientRect().height)))]);
+  expect(alturas.length).toBe(1);
+  await maquina.click();
+  const gaveta = page.getByRole("dialog");
+  await expect(gaveta.getByText(/Ordem \d+/).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gaveta).toHaveCount(0);
+  expect(erros).toEqual([]);
+});
