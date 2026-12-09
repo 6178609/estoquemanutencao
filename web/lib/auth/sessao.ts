@@ -69,8 +69,8 @@ async function gravarCookie(login: string, token: string, manter: boolean) {
   });
 }
 
-/** Devolve mensagem de erro, ou "" se entrou. */
-export async function entrar(loginDigitado: string, senha: string, manter: boolean): Promise<string> {
+/** Devolve a mensagem de erro, ou o usuário que entrou (para ir direto à primeira aba dele). */
+export async function entrar(loginDigitado: string, senha: string, manter: boolean): Promise<string | UsuarioSessao> {
   const login = normalizarLogin(loginDigitado);
   if (!fonte()) return "Este site ainda está sem a fonte de dados: use “Entrar na demonstração”.";
   const t = tentativas.get(login);
@@ -104,7 +104,7 @@ export async function entrar(loginDigitado: string, senha: string, manter: boole
   }, login, true);
   await gravarCookie(login, token, manter);
   registrar(login, "login", "", { manter_conectado: manter });
-  return "";
+  return publico(login, u);
 }
 
 export async function entrarDemo(): Promise<void> {
