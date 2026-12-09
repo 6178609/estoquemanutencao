@@ -5,9 +5,8 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 ## Em andamento
 
 - **Regras dos scripts do PCM no site (09/12/2026):** publicado: Notas → "Y1 fora da quebra" (nota Y1 em ordem da IW38 que não é YM11 e
-  não tem plano; some da contagem de quebras até ser corrigida no SAP). Próximas partes: backlog "prontas para programar" na aba Ordens
-  (classes do script: pendente a encerrar, terceiros, ferramentaria, pronta, sem tempo esperado, centro incorreto; precisa da IW37N),
-  cobertura de planos por máquina (Gestão de ativos), causas das quebras pelo texto de confirmação da IW47 e MTBF por intervalos.
+  não tem plano; some da contagem de quebras até ser corrigida no SAP) e Ordens → "Para programar" (backlog nas classes do script, com
+  IW38OP + IW47 no lugar da IW37N; listas de status e centros fixas no código por enquanto). Próximas partes: cobertura de planos por máquina (Gestão de ativos), causas das quebras pelo texto de confirmação da IW47 e MTBF por intervalos.
   Decisões do usuário: (1) MTBF — regra do site (dias × equipamentos ÷ quebras) ou do script (média das horas entre avarias), ou as duas;
   (2) MTTR — o script usa o maior entre a duração do SAP e fim − início da avaria (precisa das colunas de hora da avaria na IW28);
   (3) várias quebras no mesmo dia/equipamento: um evento ou vários; (4) backlog: lista de status de usuário (PRO/PLA/REP/RE2/RE3) e

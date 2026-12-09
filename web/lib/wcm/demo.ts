@@ -95,7 +95,7 @@ function gerar(hoje: Dia) {
         Equipamento: e.codigo, "Denominação do objeto técnico": e.nome, "Denominação do loc.instalação": `${e.area} - linha ${e.codigo.slice(-1)}`,
         "Centro trab.responsável": e.centro, "Localização": e.area, Centro: "F26",
         "Plano de manutenção": comPlano ? String(80_000 + (Number(e.codigo) % 97)) : "", "Status do sistema": status,
-        "Status usuário": d > hoje ? "PRO" : "", "Data-base do início": dataBr(d), "Data-base do fim": dataBr(fimBase),
+        "Status usuário": d > hoje ? "PRO" : !concluida && !status.includes("ENCE") && Number(ordem) % 3 === 0 ? "PLA" : "", "Data-base do início": dataBr(d), "Data-base do fim": dataBr(fimBase),
         "Data de entrada": dataBr(d - g.int(0, 12)), "Criado por": `PCM${(Number(ordem) % 4) + 1}`,
         "Custos tot.reais": concluida || status.includes("LIB") ? custo.toFixed(2).replace(".", ",") : "0",
         "Custos tot.planejados": (custo * 0.9).toFixed(2).replace(".", ",") });
