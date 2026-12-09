@@ -147,7 +147,7 @@ Passo a passo completo em [docs/liberacoes.md](liberacoes.md). Lista curta:
 - **09/12/2026:** app (PWA) se atualiza sozinho a cada publicação do site (versão do deploy + aviso "Atualizar").
 - **09/12/2026:** Controle de HH → Calendário por máquina raiz (componentes ficam dentro da máquina, gaveta com as atividades do
   dia) e quadro do dia uniforme, dividido em 1º turno (cima), Administrativo (meio) e 2º turno (baixo); depois, todas as
-  máquinas raiz de cada turno à vista (sem "+N"), para o PCP ver o que vai parar. Botões de PNG e PDF para compartilhar o calendário.
+  máquinas raiz de cada turno à vista (sem "+N"), para o PCP ver o que vai parar. Botões de PNG e PDF (A4 deitado) para compartilhar o calendário.
 - **30/11/2026 (tarde):** aba Planta 3D (fábrica de Santa Rita com os prédios marcados pelo usuário, semáforo por área,
   painel, rodapé e "Editar planta"); busca de Equipamentos pelo nome do ativo corrigida; fotos: 3ª tentativa com Nimble e TinyFish.
   Em aberto na Planta 3D: confirmar com o usuário as posições/associações dos prédios na tela real.

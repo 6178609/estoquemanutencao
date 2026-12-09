@@ -9,8 +9,7 @@ import { COR, FONTE, cabecalhoDaMarca, escrever, quebrarTexto } from "./folhaCan
  * e embaixo o 2º turno. A mesma imagem vai para o PDF (impressão).
  */
 
-const L = 2200, M = 46, GAP = 10, COLS = 7;
-const CW = (L - 2 * M - GAP * (COLS - 1)) / COLS;
+const L = 2200, M = 46, GAP = 10;
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const COR_STATUS: Record<string, string> = { programada: "#006CB4", reprogramada: "#F07818", concluida: "#009C48" };
 const VERMELHO = "#C8102E", FUNDO_ALERTA = "#FCE8EA";
@@ -28,7 +27,10 @@ export async function desenharCalendario({ datas, dias, alertas, linhaSelecao, r
   resumo: { maquinas: number; diasComProgramacao: number; atividades: number };
   /** só os dias com programação: em sequência, sem as colunas da semana */
   emSequencia: boolean;
-}): Promise<Blob> {
+}): Promise<HTMLCanvasElement> {
+  // só os dias com programação e menos de 7: os dias ocupam a largura toda (folha deitada bem aproveitada)
+  const COLS = emSequencia ? Math.max(1, Math.min(7, datas.length)) : 7;
+  const CW = (L - 2 * M - GAP * (COLS - 1)) / COLS;
   const canvas = document.createElement("canvas");
   canvas.width = L;
   const ctx = canvas.getContext("2d");
@@ -160,6 +162,10 @@ export async function desenharCalendario({ datas, dias, alertas, linhaSelecao, r
   });
 
   escrever(ctx, [`Gerado em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} · PCM em Ação`], M, altura - 30, 18, COR.fraco, `13px ${FONTE}`);
+  return canvas;
+}
+
+export async function pngDoCanvas(canvas: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
   if (!blob) throw new Error("Não foi possível finalizar a imagem. Reduza o período e tente novamente.");
   return blob;
