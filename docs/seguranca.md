@@ -9,7 +9,7 @@ Testes das correções: `web/testes/seguranca.test.ts` (vitest) e `web/e2e/segur
 | --- | --- |
 | Senha | PBKDF2-SHA256, 260 mil iterações, sal de 16 bytes, comparação em tempo constante e cálculo mesmo para usuário inexistente (o tempo não revela quem existe). Senha: 8+ caracteres com letras e números. |
 | Sessão | Token aleatório de 32 bytes; só o hash fica no cadastro. Cookie HttpOnly, Secure (produção), SameSite=Lax; 12 h ou 30 dias ("manter conectado"); saída por inatividade (30 min) também no servidor. Trocar a senha derruba os outros aparelhos; "Desconectar todos", desativar e redefinir a senha limpam as sessões. |
-| Força bruta | Login: 5 erros → 5 min de bloqueio por NP. Primeiro administrador: código de configuração com bloqueio. Pedido de acesso: 1 a cada 10 min por navegador e no máximo 30 pendentes. Envio de arquivos: limite por pessoa. |
+| Força bruta | Login: 5 erros → 5 min de bloqueio por NP; 40 erros em 15 min do mesmo IP (qualquer NP, contra "password spraying") → 15 min de bloqueio do IP (`lib/auth/limiteIp.ts`, generoso porque a fábrica sai por um IP só). Primeiro administrador: código de configuração com bloqueio. Pedido de acesso: 1 a cada 10 min por navegador e no máximo 30 pendentes. Envio de arquivos: limite por pessoa. |
 | Mensagens | "Login ou senha incorretos" igual para NP inexistente e senha errada. |
 | Demonstração | Sem atalho quando há dados reais; gravações ficam só na memória do servidor. |
 | Autorização | As 34 rotas de API e as 11 arquivos de server actions conferem sessão + aba (`autorizar`/`exigir`) + perfil (`podeEditar`, `ehAdmin`, Terceiro/Manutentor) no servidor. Rotinas agendadas (`/api/avisos/treinamentos`, `/api/fotos/buscar`) só com `CRON_SECRET` em tempo constante. Preço/valor só com `podeVerValores` (Estoque, UBM, Machine Ledger, Planta 3D, histórico IW13). |
@@ -34,7 +34,7 @@ Testes das correções: `web/testes/seguranca.test.ts` (vitest) e `web/e2e/segur
 
 ## Pendente (decisão do usuário ou fora do repositório)
 
-- **Limite de tentativas por servidor:** o bloqueio de login e os limites de envio ficam na memória de cada instância da Vercel (várias instâncias = vários contadores) e são por NP (sem limite por IP contra "password spraying"). Para um limite global: regra de rate limit no Firewall da Vercel para `POST /entrar` e `/api/*` (configuração no painel da Vercel) ou um armazenamento compartilhado (ex.: Upstash/Edge Config) — custo e decisão do usuário.
+- **Limite de tentativas por servidor:** o bloqueio de login e os limites de envio ficam na memória de cada instância da Vercel (várias instâncias = vários contadores) e o de login vale por NP e por IP (o de IP desde 09/12/2026). Para um limite global: regra de rate limit no Firewall da Vercel para `POST /entrar` e `/api/*` (configuração no painel da Vercel) ou um armazenamento compartilhado (ex.: Upstash/Edge Config) — custo e decisão do usuário.
 - **Pedido de acesso revela se o NP/nome já tem usuário:** é regra pedida pelo PCM (17/11/2026). Permite descobrir quais NPs existem. Alternativa: mensagem única ("se você já tem usuário, entre com ele…") — decisão do PCM.
 - **MFA (segundo fator) para administradores:** não existe; exige escolha de método (app autenticador/e-mail) e configuração de envio.
 - **CSP com `'unsafe-inline'` em `script-src`:** o Next injeta scripts inline sem nonce. Usar nonce deixaria todas as páginas dinâmicas (sem cache estático); fica como está até valer a troca.

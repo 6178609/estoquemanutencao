@@ -12,6 +12,7 @@ import { precisaAtualizarDados } from "./atualizacaoDados";
 import { COOKIE_ATIVO, COOKIE_SESSAO, VALIDADE_S } from "./inatividade";
 import { CABECALHO_CAMINHO, caminhoDeVolta, PARAM_VOLTA } from "./volta";
 import { confere, hashToken, normalizarLogin } from "./senha";
+import { bloqueioIp, falhaIp, ipDoPedido, type ContagemIp } from "./limiteIp";
 
 /**
  * Sessões no formato do cadastro: o hash do token fica em `sessoes` do usuário (usuarios.json), então
@@ -35,6 +36,7 @@ interface UsuarioSessao extends Usuario {
 type Registro = Record<string, unknown> & { sessoes?: { h?: string; ate?: string }[] };
 
 const tentativas = new Map<string, { falhas: number; ate: number }>();
+const falhasPorIp = new Map<string, ContagemIp>();
 // demonstração: na memória do processo (globalThis: as rotas de API e as páginas podem ter cópias separadas do módulo)
 const globalDemo = globalThis as unknown as { __cmSessoesDemo?: Map<string, number> };
 const sessoesDemo = (globalDemo.__cmSessoesDemo ??= new Map<string, number>()); // hash → validade (ms)
@@ -73,6 +75,9 @@ async function gravarCookie(login: string, token: string, manter: boolean) {
 export async function entrar(loginDigitado: string, senha: string, manter: boolean): Promise<string | UsuarioSessao> {
   const login = normalizarLogin(loginDigitado);
   if (!fonte()) return "Este site ainda está sem a fonte de dados: use “Entrar na demonstração”.";
+  const ip = ipDoPedido(await headers());
+  const minIp = bloqueioIp(falhasPorIp, ip, Date.now());
+  if (minIp) return `Muitas tentativas erradas deste local. Tente de novo em ${minIp} min.`;
   const t = tentativas.get(login);
   if (t && t.ate > Date.now()) {
     return `Muitas tentativas erradas. Tente de novo em ${Math.ceil((t.ate - Date.now()) / 60_000)} min.`;
@@ -88,6 +93,7 @@ export async function entrar(loginDigitado: string, senha: string, manter: boole
   if (!u || !(await confere(u, senha))) {
     const falhas = (t?.falhas || 0) + 1;
     tentativas.set(login, falhas >= MAX_FALHAS ? { falhas: 0, ate: Date.now() + BLOQUEIO_MS } : { falhas, ate: 0 });
+    if (falhaIp(falhasPorIp, ip, Date.now())) console.warn("login: muitas tentativas erradas do mesmo IP; bloqueado por 15 min");
     // só de usuário cadastrado: um NP inexistente pode ser a senha digitada no campo errado (não vai para o registro)
     if (u) registrar(login, falhas >= MAX_FALHAS ? "login_bloqueado" : "login_falhou", "", { tentativa: falhas });
     return "Login ou senha incorretos.";

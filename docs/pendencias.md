@@ -4,6 +4,12 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Revisão das 7 "portas abertas" de site feito com IA (09/12/2026, vídeo do usuário):** chave no navegador, `.env` publicado, login só no
+  navegador, admin escondido e troca de número na URL conferidos sem falha (todas as rotas e ações conferem sessão, aba e perfil no
+  servidor; dados pessoais só pelo login da sessão); sem Supabase. Novo: limite de logins errados por IP. Decisões do usuário: fotos do
+  Estoque podem ser trocadas/removidas por qualquer um que vê a aba (regra atual, de propósito); limite global (todas as instâncias) =
+  regra de rate limit no Firewall da Vercel.
+
 - **Dicas de UX e checklist de entrega (09/12/2026, dois vídeos do usuário):** parte 1 publicada (menu e abas com `aria-current` e marca
   além da cor, gaveta com foco preso e rodapé fixo `rodape` — Controle de HH já usa, Excluir separado do Salvar —, datas do filtro com
   "De/até" visível, `Aviso` com largura de leitura, `robots.txt` e prévia de link Open Graph). Próximas partes (auditorias na sessão):
