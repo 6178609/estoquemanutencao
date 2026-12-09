@@ -12,7 +12,7 @@ import { DatasheetMaterial } from "./DatasheetMaterial";
 import { HistoricoRetiradas } from "./HistoricoRetiradas";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, Selo } from "@/components/ui";
 import { cobertura, type ItemAlmox } from "@/lib/dados/materiais";
-import { MAX_FOTOS, type FotoDoItem, fotoDoItem, type SugestaoPublica, urlFotoMaterial } from "@/lib/fotoMaterial";
+import { type AutorFoto, MAX_FOTOS, textoAutorFoto, type FotoDoItem, fotoDoItem, type SugestaoPublica, urlFotoMaterial } from "@/lib/fotoMaterial";
 import { FotoDetalhe, MiniaturaFoto } from "./FotoItem";
 import { somarValores } from "@/lib/dados/custoMaterial";
 import { casaBusca, normalizarBusca } from "@/lib/dados/texto";
@@ -263,9 +263,9 @@ export function Almoxarifado({ itens: iniciais, edita, sugestoes: sugestoesInici
     }));
     setAberto((a) => (a && a.material === material ? { ...a, minimo } : a));
   }, []);
-  const aoFotos = useCallback((material: string, fotos: string[]) => {
-    setItens((atual) => atual.map((i) => (i.material === material ? { ...i, fotos, foto: fotos[0] ?? null } : i)));
-    setAberto((a) => (a && a.material === material ? { ...a, fotos, foto: fotos[0] ?? null } : a));
+  const aoFotos = useCallback((material: string, fotos: string[], fotosAutores: Record<string, AutorFoto> = {}) => {
+    setItens((atual) => atual.map((i) => (i.material === material ? { ...i, fotos, foto: fotos[0] ?? null, fotosAutores } : i)));
+    setAberto((a) => (a && a.material === material ? { ...a, fotos, foto: fotos[0] ?? null, fotosAutores } : a));
   }, []);
   const aoSugestoes = useCallback((material: string, lista: SugestaoPublica[]) => {
     setSugestoes((atual) => {
@@ -347,7 +347,7 @@ const FRAME = "relative aspect-[4/3] overflow-hidden rounded-2xl border border-b
  * As fotos do material num carrossel (até 8): moldura 4:3 branca, foto inteira com folga (object-contain). No celular
  * desliza com o dedo (scroll-snap); no teclado, ← e →; as setas e os pontos levam a cada foto.
  */
-function FotoMaterial({ it, aoFotos, pedirFoto, lerPedido }: { it: ItemAlmox; aoFotos: (m: string, fotos: string[]) => void;
+function FotoMaterial({ it, aoFotos, pedirFoto, lerPedido }: { it: ItemAlmox; aoFotos: (m: string, fotos: string[], autores?: Record<string, AutorFoto>) => void;
   pedirFoto: (p: PedidoFoto) => void; lerPedido: () => PedidoFoto }) {
   const camera = useRef<HTMLInputElement>(null);
   const galeria = useRef<HTMLInputElement>(null);
@@ -399,9 +399,9 @@ function FotoMaterial({ it, aoFotos, pedirFoto, lerPedido }: { it: ItemAlmox; ao
       corpo.set("material", it.material);
       corpo.set("foto", foto, "foto.jpg");
       if (mini) corpo.set("mini", mini, "mini.jpg");
-      const j = await pedirJson<{ fotos: string[] }>("/api/estoque/foto", { method: "POST", body: corpo });
+      const j = await pedirJson<{ fotos: string[]; autores?: Record<string, AutorFoto> }>("/api/estoque/foto", { method: "POST", body: corpo });
       pedirFoto({ material: it.material, k: j.fotos.length - 1 }); // a foto nova aparece no fim
-      aoFotos(it.material, j.fotos);
+      aoFotos(it.material, j.fotos, j.autores);
       setEstado({ enviando: false, erro: "", ok: "Foto adicionada." });
     } catch (e) {
       setEstado({ enviando: false, erro: (e as Error).message, ok: "" });
@@ -414,10 +414,10 @@ function FotoMaterial({ it, aoFotos, pedirFoto, lerPedido }: { it: ItemAlmox; ao
     setEstado({ enviando: true, erro: "", ok: "" });
     setConfirmar(false);
     try {
-      const j = await pedirJson<{ fotos: string[] }>("/api/estoque/foto/alterar",
+      const j = await pedirJson<{ fotos: string[]; autores?: Record<string, AutorFoto> }>("/api/estoque/foto/alterar",
         { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ material: it.material, acao, foto: ref }) });
       pedirFoto({ material: it.material, k: acao === "principal" ? 0 : Math.min(atual, Math.max(j.fotos.length - 1, 0)) });
-      aoFotos(it.material, j.fotos);
+      aoFotos(it.material, j.fotos, j.autores);
       setEstado({ enviando: false, erro: "", ok: acao === "principal" ? "Foto principal trocada." : "Foto removida." });
     } catch (e) {
       setEstado({ enviando: false, erro: (e as Error).message, ok: "" });
@@ -483,6 +483,9 @@ function FotoMaterial({ it, aoFotos, pedirFoto, lerPedido }: { it: ItemAlmox; ao
         )
       )}
 
+      {n > 0 && textoAutorFoto(it.fotosAutores?.[fotos[atual]]) && (
+        <p className="text-[13px] text-texto-3" aria-live="polite">{textoAutorFoto(it.fotosAutores?.[fotos[atual]])}</p>
+      )}
       {n > 1 && (
         <div className="flex items-center justify-between gap-3">
           <div role="group" aria-label="Escolher foto" className="flex flex-wrap items-center">
@@ -554,7 +557,7 @@ function FotoSugerida({ src, titulo }: { src: string; titulo: string }) {
 
 /** Fotos sugeridas pela busca na web: a pessoa confere se é o mesmo item antes de aprovar. */
 function SugestoesFoto({ material, lista, cheio, aoFotos, aoSugestoes, pedirFoto }: { material: string; lista: SugestaoPublica[]; cheio: boolean;
-  aoFotos: (m: string, fotos: string[]) => void; aoSugestoes: (m: string, lista: SugestaoPublica[]) => void;
+  aoFotos: (m: string, fotos: string[], autores?: Record<string, AutorFoto>) => void; aoSugestoes: (m: string, lista: SugestaoPublica[]) => void;
   pedirFoto: (p: PedidoFoto) => void }) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [erro, setErro] = useState<{ k: string; msg: string } | null>(null);
@@ -588,9 +591,9 @@ function SugestoesFoto({ material, lista, cheio, aoFotos, aoSugestoes, pedirFoto
       corpo.set("material", material);
       corpo.set("foto", foto, "foto.jpg");
       if (mini) corpo.set("mini", mini, "mini.jpg");
-      const j = await pedirJson<{ fotos: string[] }>("/api/estoque/foto", { method: "POST", body: corpo });
+      const j = await pedirJson<{ fotos: string[]; autores?: Record<string, AutorFoto> }>("/api/estoque/foto", { method: "POST", body: corpo });
       pedirFoto({ material, k: j.fotos.length - 1 }); // a sugestão aprovada vira a última foto
-      aoFotos(material, j.fotos);
+      aoFotos(material, j.fotos, j.autores);
     } catch (e) {
       setErro({ k: s.k, msg: (e as Error).message });
       setOcupado(null);
@@ -645,7 +648,7 @@ function SugestoesFoto({ material, lista, cheio, aoFotos, aoSugestoes, pedirFoto
 
 function Detalhe({ it, edita, valores, comPreco, aoSalvar, aoFotos, sugestoes, aoSugestoes, pedirFoto, lerPedido }: { it: ItemAlmox; edita: boolean;
   valores: boolean; comPreco: boolean;
-  aoSalvar: (m: string, v: number | null) => void; aoFotos: (m: string, fotos: string[]) => void;
+  aoSalvar: (m: string, v: number | null) => void; aoFotos: (m: string, fotos: string[], autores?: Record<string, AutorFoto>) => void;
   sugestoes: SugestaoPublica[]; aoSugestoes: (m: string, lista: SugestaoPublica[]) => void;
   pedirFoto: (p: PedidoFoto) => void; lerPedido: () => PedidoFoto }) {
   const [valor, setValor] = useState(it.minimo == null ? "" : String(it.minimo).replace(".", ","));

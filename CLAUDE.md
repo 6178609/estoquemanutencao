@@ -337,6 +337,9 @@
   fica no navegador (localStorage), então recarregar continua a sequência. No computador, tudo numa tela só, sem
   rolagem, conferido nas alturas reais do navegador (1280×600 a 1920×940): o rodapé fica no topo e, em tela baixa, saem
   destaques, parágrafo e dica do formulário; o formulário nunca é cortado. Com "reduzir movimento", fica parado.
+- **Quem enviou a foto (pedido do usuário, 09/12/2026):** cada foto posta pelo site guarda o autor em `fotos_por` do cadastro de
+  materiais (`{ <ref>: { por, em } }`, `autoresDoCadastro`/`textoAutorFoto` em `lib/fotoMaterial.ts`); o carrossel do Estoque mostra
+  "Enviada por <nome> em dd/mm/aaaa" na foto à vista; tirar a foto tira o autor. As 20 fotos antigas tiveram o autor recuperado do histórico.
 - **Agulhas de costura fora do estoque (pedido do PCM, 17/11/2026):** os PDMs de agulha de costura (`PDM_FORA_DO_ESTOQUE` em
   `lib/dados/materiais.ts`) saem da aba Estoque e da fila de busca de fotos; fotos já gravadas delas foram apagadas.
 

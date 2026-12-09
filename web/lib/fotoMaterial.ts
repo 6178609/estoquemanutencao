@@ -61,6 +61,31 @@ export function fotosDoCadastro(info: { foto?: unknown; fotos?: unknown } | null
   return lista.slice(0, MAX_FOTOS);
 }
 
+/** Quem enviou cada foto (pedido do usuário, 09/12/2026): `fotos_por` no cadastro, por referência da foto. */
+export interface AutorFoto { por: string; em: string }
+
+/** Os autores das fotos que ainda estão na lista; valores fora do formato são ignorados. */
+export function autoresDoCadastro(info: { fotos_por?: unknown } | null | undefined, fotos: string[]): Record<string, AutorFoto> {
+  const bruto = info?.fotos_por;
+  const saida: Record<string, AutorFoto> = {};
+  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return saida;
+  for (const ref of fotos) {
+    if (!Object.hasOwn(bruto, ref)) continue;
+    const a = (bruto as Record<string, unknown>)[ref] as { por?: unknown; em?: unknown } | null;
+    if (!a || typeof a !== "object" || typeof a.por !== "string" || !a.por.trim()) continue;
+    saida[ref] = { por: a.por.trim().slice(0, 120), em: typeof a.em === "string" ? a.em.slice(0, 40) : "" };
+  }
+  return saida;
+}
+
+/** "Enviada por Fulano em 25/10/2026" (data no dia de Brasília); sem autor, vazio. */
+export function textoAutorFoto(a: AutorFoto | undefined): string {
+  if (!a) return "";
+  const d = a.em ? new Date(a.em) : null;
+  const dia = d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "";
+  return `Enviada por ${a.por}${dia ? ` em ${dia}` : ""}`;
+}
+
 /** Endereço da foto de um material (a referência `foto` ou uma da lista). Usado no navegador e no servidor. */
 export function urlFotoMaterial(material: string, ref: unknown, mini = false): string | null {
   const m = encodeURIComponent(material);

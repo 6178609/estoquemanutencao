@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { autorizar } from "@/lib/auth/sessao";
 import { FonteErro } from "@/lib/dados/fonte";
 import {
-  adicionarFotoMaterial, LIMITE_FOTO, LIMITE_MINI, lerFotoMaterial, materialNoEstoque, materialValido, podeEnviar,
+  adicionarFotoMaterial, autoresFotos, LIMITE_FOTO, LIMITE_MINI, lerFotoMaterial, materialNoEstoque, materialValido, podeEnviar,
 } from "@/lib/dados/fotos";
 import { REGEX_ID_FOTO } from "@/lib/fotoMaterial";
 
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     if (!podeEnviar(u.login)) return NextResponse.json({ erro: "Muitas fotos em pouco tempo. Espere alguns minutos e tente de novo." }, { status: 429 });
     const fotos = await adicionarFotoMaterial(material, new Uint8Array(await arquivo.arrayBuffer()),
       mini instanceof Blob ? new Uint8Array(await mini.arrayBuffer()) : null, u.nome || u.login);
-    return NextResponse.json({ ok: true, material, foto: fotos[0], fotos });
+    return NextResponse.json({ ok: true, material, foto: fotos[0], fotos, autores: await autoresFotos(material, fotos) });
   } catch (e) {
     if (e instanceof FonteErro) return NextResponse.json({ erro: e.message }, { status: 409 });
     console.error("gravar foto do material:", e);

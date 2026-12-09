@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { autorizar } from "@/lib/auth/sessao";
 import { FonteErro } from "@/lib/dados/fonte";
-import { alterarFotoMaterial, materialNoEstoque, materialValido } from "@/lib/dados/fotos";
+import { alterarFotoMaterial, autoresFotos, materialNoEstoque, materialValido } from "@/lib/dados/fotos";
 import { lerJsonLimitado } from "@/lib/corpoLimitado";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     if (!(await materialNoEstoque(material)))
       return NextResponse.json({ erro: "Esse material não está no estoque (MB52)." }, { status: 404 });
     const fotos = await alterarFotoMaterial(material, acao, foto, u.nome || u.login);
-    return NextResponse.json({ ok: true, material, foto: fotos[0] ?? null, fotos });
+    return NextResponse.json({ ok: true, material, foto: fotos[0] ?? null, fotos, autores: await autoresFotos(material, fotos) });
   } catch (e) {
     if (e instanceof FonteErro) return NextResponse.json({ erro: e.message }, { status: 409 });
     console.error("alterar foto do material:", e);
