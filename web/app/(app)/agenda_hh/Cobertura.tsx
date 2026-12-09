@@ -12,6 +12,7 @@ import {
 } from "@/lib/agendaHh/regras";
 
 import { Avatar } from "./comum";
+import { COR, FONTE, carregarImagem, carregarSvg, desenharLogo, escrever, quebrarTexto } from "./folhaCanvas";
 
 /**
  * Folha de cobertura (antiga "Folha de rosto da programação" do Controle de HH | PCM): as ordens programadas para as
@@ -319,72 +320,6 @@ export function Cobertura({ tecnicos, programacoes, hoje }: { tecnicos: Tecnico[
 // Imagem PNG (canvas), como a exportação do app original, agora agrupada por dia e com o total por pessoa
 // ----------------------------------------------------------------------------
 type Ctx = CanvasRenderingContext2D;
-const FONTE = "Arial, Helvetica, sans-serif";
-const COR = { titulo: "#111311", texto: "#2A2D2F", apoio: "#45494B", fraco: "#6D6E71", borda: "#E2E7E3", faixa: "#F1F4F2",
-  verde: "#009C48", aviso: "#9A4705", avisoFundo: "#FDEBDD", reprog: "#7A5600", avatar: "#007A38", avatarTexto: "#FFFFFF" };
-
-/** Quebra o texto em linhas que cabem na largura (palavra longa é quebrada por caractere). */
-function quebrarTexto(ctx: Ctx, valor: string, largura: number): string[] {
-  const linhas: string[] = [];
-  for (const paragrafo of String(valor || "—").split(/\r?\n/)) {
-    let linha = "";
-    for (const palavra of paragrafo.trim().split(/\s+/).filter(Boolean)) {
-      if (ctx.measureText(palavra).width > largura) {
-        if (linha) { linhas.push(linha); linha = ""; }
-        let parte = "";
-        for (const c of palavra) {
-          if (parte && ctx.measureText(parte + c).width > largura) { linhas.push(parte); parte = ""; }
-          parte += c;
-        }
-        linha = parte;
-      } else if (!linha || ctx.measureText(`${linha} ${palavra}`).width <= largura) {
-        linha = linha ? `${linha} ${palavra}` : palavra;
-      } else {
-        linhas.push(linha);
-        linha = palavra;
-      }
-    }
-    linhas.push(linha || " ");
-  }
-  return linhas;
-}
-
-function escrever(ctx: Ctx, linhas: string[], x: number, y: number, altura: number, cor: string, fonte: string) {
-  ctx.fillStyle = cor;
-  ctx.font = fonte;
-  linhas.forEach((l, i) => ctx.fillText(l, x, y + i * altura));
-}
-
-function carregarImagem(src: string): Promise<HTMLImageElement | null> {
-  if (!src) return Promise.resolve(null);
-  return new Promise((ok) => {
-    const img = new Image();
-    img.onload = () => ok(img);
-    img.onerror = () => ok(null);
-    img.src = src;
-  });
-}
-
-/** Logo SVG sem width/height não tem tamanho próprio em todo navegador: recebe as medidas do viewBox antes de virar imagem. */
-async function carregarSvg(src: string): Promise<HTMLImageElement | null> {
-  try {
-    const texto = await (await fetch(src)).text();
-    const vb = /viewBox="[\d.\s-]*?\s([\d.]+)\s([\d.]+)"/.exec(texto);
-    const comMedida = vb && !/<svg[^>]*\swidth=/.test(texto) ? texto.replace("<svg", `<svg width="${vb[1]}" height="${vb[2]}"`) : texto;
-    const url = URL.createObjectURL(new Blob([comMedida], { type: "image/svg+xml" }));
-    const img = await carregarImagem(url);
-    URL.revokeObjectURL(url);
-    return img;
-  } catch {
-    return null;
-  }
-}
-
-function desenharLogo(ctx: Ctx, img: HTMLImageElement | null, x: number, y: number, w: number, h: number) {
-  if (!img || !img.width || !img.height) return;
-  const e = Math.min(w / img.width, h / img.height);
-  ctx.drawImage(img, x + (w - img.width * e) / 2, y + (h - img.height * e) / 2, img.width * e, img.height * e);
-}
 
 function desenharAvatar(ctx: Ctx, foto: HTMLImageElement | null | undefined, nome: string, x: number, y: number, r: number) {
   ctx.save();
