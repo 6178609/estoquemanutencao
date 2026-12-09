@@ -144,6 +144,7 @@ Passo a passo completo em [docs/liberacoes.md](liberacoes.md). Lista curta:
 
 ## Histórico de entregas (mais novo primeiro)
 
+- **09/12/2026:** app (PWA) se atualiza sozinho a cada publicação do site (versão do deploy + aviso "Atualizar").
 - **09/12/2026:** Controle de HH → Calendário por máquina raiz (componentes ficam dentro da máquina, gaveta com as atividades do
   dia) e quadro do dia uniforme, dividido em 1º turno (cima), Administrativo (meio) e 2º turno (baixo); depois, todas as
   máquinas raiz de cada turno à vista (sem "+N"), para o PCP ver o que vai parar. Botões de PNG e PDF para compartilhar o calendário.

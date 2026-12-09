@@ -5,7 +5,7 @@
   "description": "Central de Manutenção · PCM F26 — novo frontend (Next.js na Vercel)",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/copiar-mediapipe.mjs && next build",
+    "build": "node scripts/copiar-mediapipe.mjs && node scripts/versao-app.mjs && next build",
     "start": "next start",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 20",
