@@ -18,6 +18,14 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "PCM em Ação", statusBarStyle: "default" },
   icons: { apple: [{ url: "/app/apple-touch-icon.png", sizes: "180x180", type: "image/png" }] },
   formatDetection: { telephone: false },
+  // prévia do link no WhatsApp/Teams: nome, descrição e o ícone do app (sem dados da empresa)
+  metadataBase: new URL("https://pcmemacao.vercel.app"),
+  openGraph: {
+    type: "website", locale: "pt_BR", siteName: "PCM em Ação", title: "Central de Manutenção · PCM F26",
+    description: "Gestão da manutenção da F26: estoque, ativos, ordens e indicadores WCM.",
+    images: [{ url: "/app/icone-512.png", width: 512, height: 512, alt: "PCM em Ação" }],
+  },
+  twitter: { card: "summary", title: "Central de Manutenção · PCM F26", images: ["/app/icone-512.png"] },
 };
 
 export const viewport: Viewport = {

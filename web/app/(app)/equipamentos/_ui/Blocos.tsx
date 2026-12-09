@@ -131,9 +131,10 @@ export function Paginacao({ params, pag, paginas, total, inicio, mostrados, rotu
 export function AbasParam({ params, param, abas, atual, ancora }: { params: Params; param: string; abas: { id: string; rotulo: string; icone?: React.ReactNode }[];
   atual: string; ancora?: string }) {
   return (
-    <nav className="flex flex-wrap gap-1 border-b border-borda">
+    <nav aria-label="Seções" className="flex flex-wrap gap-1 border-b border-borda">
       {abas.map((a) => (
         <Link prefetch={false} key={a.id} scroll={false} href={hrefCom(params, { [param]: a.id, pag: null }, ancora)}
+          aria-current={a.id === atual ? "page" : undefined}
           className={clsx("-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] transition",
             a.id === atual ? "border-texto font-medium text-texto" : "border-transparent text-texto-3 hover:text-texto")}>
           {a.icone}{a.rotulo}

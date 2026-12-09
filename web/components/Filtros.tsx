@@ -33,9 +33,9 @@ export function Segmentos<T extends string>({ opcoes, valor, aoMudar }: { opcoes
   return (
     <div className="flex flex-wrap gap-1">
       {opcoes.map((o) => (
-        <button key={o.valor} onClick={() => aoMudar(o.valor)} aria-pressed={valor === o.valor}
+        <button type="button" key={o.valor} onClick={() => aoMudar(o.valor)} aria-pressed={valor === o.valor}
           className={clsx("inline-flex min-h-11 items-center rounded-full px-3.5 py-1.5 text-[13.5px] transition sm:min-h-9",
-            valor === o.valor ? "bg-superficie-3 font-medium text-texto" : "text-texto-3 hover:text-texto")}>
+            valor === o.valor ? "bg-superficie-3 font-semibold text-texto shadow-[inset_0_-2px_0_currentColor]" : "text-texto-3 hover:text-texto")}>
           {o.rotulo}{o.n !== undefined && <span className="num ml-1.5 text-xs text-texto-3">{o.n.toLocaleString("pt-BR")}</span>}
         </button>
       ))}

@@ -67,6 +67,7 @@ function Navegacao({ grupos, aoNavegar, aoTerminar, recolhido }: { grupos: { tit
             {g.itens.map((it) => (
               <li key={it.id}>
                 <Link prefetch={false} href={it.href} onClick={clicar(it.href)} title={it.titulo} aria-label={recolhido ? it.titulo : undefined}
+                  aria-current={rota === it.href ? "page" : ativo(it.href) ? "location" : undefined}
                   onMouseEnter={preparar(it.href)} onFocus={preparar(it.href)} onTouchStart={preparar(it.href)}
                   className={clsx("flex min-h-11 items-center gap-3 rounded-lg px-3 py-[7px] text-[13.5px] transition",
                     ativo(it.href) ? "bg-menu-2 font-semibold text-white shadow-[inset_3px_0_0_var(--menu-marcador)]" : "text-menu-texto hover:bg-white/8")}>

@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { CalendarCheck, CheckCheck, ClipboardPlus, Copy, Download, FileSpreadsheet, History, Layers, Pencil, RefreshCw, RotateCcw, Search, Timer, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState, useTransition } from "react";
 
 import { Campo, Mensagem, Seletor } from "@/components/Campos";
 import { CampoBusca } from "@/components/Filtros";
@@ -243,6 +243,7 @@ export function FormProgramacao({ aberto, base, duplicar, tecnicos, hoje, areas,
     descricao: base?.descricao ?? "", area: base?.area ?? "", data: editando ? base!.data : hoje, turno: base?.turno ?? "",
     status: editando ? base!.status : "programada", minutos: base ? String(base.minutos) : "", tecnicoId: base?.tecnicoId ?? "" }));
   const [erros, setErros] = useState<R.Erros>({});
+  const idForm = useId();
   const [erro, setErro] = useState("");
   const [infoOrdem, setInfoOrdem] = useState("");
   const [ocupado, iniciar] = useTransition();
@@ -283,8 +284,12 @@ export function FormProgramacao({ aberto, base, duplicar, tecnicos, hoje, areas,
 
   const titulo = editando ? "Editar programação" : duplicar ? "Duplicar programação" : "Novo input";
   return (
-    <Gaveta aberta={aberto} aoFechar={aoFechar} titulo={titulo} subtitulo="Programação">
-      <form onSubmit={salvar} noValidate className="space-y-4" aria-label={titulo}>
+    <Gaveta aberta={aberto} aoFechar={aoFechar} titulo={titulo} subtitulo="Programação"
+      rodape={<>
+      <button type="button" className={BOTAO_SECUNDARIO} onClick={aoFechar}>Cancelar</button>
+      <button type="submit" form={idForm} className={BOTAO_PRIMARIO} disabled={ocupado} aria-busy={ocupado || undefined}>{ocupado ? "Salvando…" : "Salvar programação"}</button>
+    </>}>
+      <form id={idForm} onSubmit={salvar} noValidate className="space-y-4" aria-label={titulo}>
         <div>
           <div className="flex items-end gap-2">
             <Campo className="flex-1" rotulo="Ordem *" name="ordem" value={d.ordem} onChange={mudar("ordem")} maxLength={30} erro={erros.ordem} inputMode="numeric"
@@ -337,13 +342,11 @@ export function FormProgramacao({ aberto, base, duplicar, tecnicos, hoje, areas,
           </div>
         )}
         {erro && <Mensagem>{erro}</Mensagem>}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          {editando ? <button type="button" className={BOTAO_PERIGO} onClick={excluir} disabled={ocupado}>Excluir</button> : <span />}
-          <div className="flex gap-2">
-            <button type="button" className={BOTAO_SECUNDARIO} onClick={aoFechar}>Cancelar</button>
-            <button type="submit" className={BOTAO_PRIMARIO} disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar programação"}</button>
+        {editando && (
+          <div className="border-t border-borda pt-4">
+            <button type="button" className={BOTAO_PERIGO} onClick={excluir} disabled={ocupado}>Excluir</button>
           </div>
-        </div>
+        )}
       </form>
     </Gaveta>
   );

@@ -128,12 +128,13 @@ export function BarraFiltros({ ini, fim, opcoes, recorte, dadosAte, periodo = tr
         {periodo && (
           <div ref={periodoRef} className="relative flex max-w-full items-center gap-1.5">
             <div className="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-lg border border-borda bg-superficie px-2 text-[13px] lg:h-9">
-              <CalendarRange className="size-4 shrink-0 text-texto-3" />
+              <CalendarRange className="size-4 shrink-0 text-texto-3" aria-hidden="true" />
+              <span aria-hidden="true" className="text-texto-3">De</span>
               <input type="date" name="data-inicial" autoComplete="off" value={ini} max={fim} onChange={(e) => e.target.value && aplicar({ ini: e.target.value })}
-                aria-label="Data inicial" className="w-[6.9rem] min-w-0 bg-transparent [color-scheme:inherit] sm:w-auto" />
-              <span aria-hidden="true" className="text-texto-4">→</span>
+                aria-label="Data inicial" className="w-[6.4rem] min-w-0 bg-transparent [color-scheme:inherit] sm:w-auto" />
+              <span aria-hidden="true" className="text-texto-3">até</span>
               <input type="date" name="data-final" autoComplete="off" value={fim} min={ini} onChange={(e) => e.target.value && aplicar({ fim: e.target.value })}
-                aria-label="Data final" className="w-[6.9rem] min-w-0 bg-transparent sm:w-auto" />
+                aria-label="Data final" className="w-[6.4rem] min-w-0 bg-transparent sm:w-auto" />
             </div>
             <button onClick={() => setMenuPeriodo(!menuPeriodo)} aria-expanded={menuPeriodo} aria-controls={menuAtalhosId} title="Atalhos de período: mês atual, últimos meses, ano…" className="inline-flex h-11 items-center gap-1 rounded-lg border border-borda bg-superficie px-2.5 text-[13px] text-texto-2 transition hover:border-borda-forte lg:h-9">
               Período <ChevronDown className="size-3.5" />

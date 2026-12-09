@@ -4,6 +4,14 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Dicas de UX e checklist de entrega (09/12/2026, dois vídeos do usuário):** parte 1 publicada (menu e abas com `aria-current` e marca
+  além da cor, gaveta com foco preso e rodapé fixo `rodape` — Controle de HH já usa, Excluir separado do Salvar —, datas do filtro com
+  "De/até" visível, `Aviso` com largura de leitura, `robots.txt` e prévia de link Open Graph). Próximas partes (auditorias na sessão):
+  `ConfirmarAcao` no lugar dos ~33 `confirm()`, `BOTAO_PERIGO` em todo excluir, `EstadoVazio` com próximo passo e "Limpar filtros",
+  motivo visível em botão desativado, mensagens de erro que dizem o que corrigir, voltar à lista no mesmo ponto (filtros no endereço).
+  Lighthouse da entrada: desempenho 98, acessibilidade 100, boas práticas 96 (CLS 0). A Vercel está com desafio de robô (Security
+  Checkpoint) ativo: confirmar com o usuário se foi intencional.
+
 - **Componentes das listas de tarefas (07/12/2026):** revisão dos 691 componentes das 221 operações com peça (export das listas):
   137 a remover (sem relação com a operação ou de outra máquina), 44 a mover para a operação certa, 44 a conferir, 466 ficam. Planilha
   entregue ao usuário (fora do repositório); a correção é no SAP (IA02), pelo PCM. Pendente: aplicar no SAP e reenviar o export.

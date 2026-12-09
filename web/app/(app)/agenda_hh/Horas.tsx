@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { CalendarOff, Clock3, Info, Pencil, RotateCcw, TrendingUp, UserPlus, Users, UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState, useTransition } from "react";
 
 import { Campo, Mensagem, Seletor } from "@/components/Campos";
 import { CampoBusca, Segmentos } from "@/components/Filtros";
@@ -219,6 +219,7 @@ function FormTecnico({ chave, ...p }: { chave: string; aberto: boolean; tecnico?
 function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: boolean; tecnico?: R.Tecnico; aoFechar: () => void; aoSalvar: (msg: string) => void }) {
   const [d, setD] = useState<Rascunho>(() => vazio(tecnico));
   const [erros, setErros] = useState<R.Erros>({});
+  const idForm = useId();
   const [erro, setErro] = useState("");
   const [ocupado, iniciar] = useTransition();
   const [tratando, setTratando] = useState(false);
@@ -267,8 +268,12 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
   }
 
   return (
-    <Gaveta aberta={aberto} aoFechar={aoFechar} titulo={tecnico ? "Editar técnico" : "Cadastrar técnico"} subtitulo="Equipe PCM">
-      <form onSubmit={salvar} noValidate className="space-y-4" aria-label={tecnico ? "Editar técnico" : "Cadastrar técnico"}>
+    <Gaveta aberta={aberto} aoFechar={aoFechar} titulo={tecnico ? "Editar técnico" : "Cadastrar técnico"} subtitulo="Equipe PCM"
+      rodape={<>
+      <button type="button" className={BOTAO_SECUNDARIO} onClick={aoFechar}>Cancelar</button>
+      <button type="submit" form={idForm} className={BOTAO_PRIMARIO} disabled={ocupado} aria-busy={ocupado || undefined}>{ocupado ? "Salvando…" : "Salvar técnico"}</button>
+    </>}>
+      <form id={idForm} onSubmit={salvar} noValidate className="space-y-4" aria-label={tecnico ? "Editar técnico" : "Cadastrar técnico"}>
         <div className="flex items-center gap-4">
           <Avatar nome={d.nome} foto={d.foto} tamanho={72} />
           <div className="space-y-1">
@@ -299,13 +304,11 @@ function FormTecnicoInterno({ aberto, tecnico, aoFechar, aoSalvar }: { aberto: b
         </fieldset>
         {erros.foto && <Mensagem>{erros.foto}</Mensagem>}
         {erro && <Mensagem>{erro}</Mensagem>}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          {tecnico ? <button type="button" className={BOTAO_PERIGO} onClick={excluir} disabled={ocupado}>Excluir</button> : <span />}
-          <div className="flex gap-2">
-            <button type="button" className={BOTAO_SECUNDARIO} onClick={aoFechar}>Cancelar</button>
-            <button type="submit" className={BOTAO_PRIMARIO} disabled={ocupado}>{ocupado ? "Salvando…" : "Salvar técnico"}</button>
+        {tecnico && (
+          <div className="border-t border-borda pt-4">
+            <button type="button" className={BOTAO_PERIGO} onClick={excluir} disabled={ocupado}>Excluir</button>
           </div>
-        </div>
+        )}
       </form>
     </Gaveta>
   );
