@@ -119,9 +119,11 @@ function gerar(hoje: Dia) {
         }
       }
       // notas: quebras (Y1 → YM11) e solicitações (Y2)
-      if (tipo === "YM11" || (!comPlano && g.r() < 0.3)) {
+      // ~1 em 7 das solicitações sem plano vem lançada como Y1 (erro de apontamento: aparece em Notas → "Y1 fora da quebra")
+      const y1Errada = tipo !== "YM11" && !comPlano && Number(ordem) % 7 === 0;
+      if (tipo === "YM11" || (!comPlano && g.r() < 0.3) || y1Errada) {
         const parada = tipo === "YM11" ? (0.5 + g.r() * 5).toFixed(1).replace(".", ",") : "";
-        iw28.push({ Nota: String(++numNota), Ordem: ordem, "Tipo de nota": tipo === "YM11" ? "Y1" : "Y2", "Descrição": `${servico} - falha`.toUpperCase(),
+        iw28.push({ Nota: String(++numNota), Ordem: ordem, "Tipo de nota": tipo === "YM11" || y1Errada ? "Y1" : "Y2", "Descrição": `${servico} - falha`.toUpperCase(),
           Equipamento: e.codigo, "Denominação do objeto técnico": e.nome, "Denominação do loc.instalação": `${e.area} - linha ${e.codigo.slice(-1)}`,
           "Centro trab.respons.": e.centro, "Localização": e.area, Notificador: "OPERADOR", Parada: tipo === "YM11" ? "X" : "",
           "Duração da parada": parada, "Início avaria": dataBr(d), "Fim avaria": dataBr(d), "Data da nota": dataBr(d),

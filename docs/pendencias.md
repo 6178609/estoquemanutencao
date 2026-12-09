@@ -4,6 +4,15 @@ Lido no início de toda retomada (regra "Retomada após limite" do CLAUDE.md). S
 
 ## Em andamento
 
+- **Regras dos scripts do PCM no site (09/12/2026):** publicado: Notas → "Y1 fora da quebra" (nota Y1 em ordem da IW38 que não é YM11 e
+  não tem plano; some da contagem de quebras até ser corrigida no SAP). Próximas partes: backlog "prontas para programar" na aba Ordens
+  (classes do script: pendente a encerrar, terceiros, ferramentaria, pronta, sem tempo esperado, centro incorreto; precisa da IW37N),
+  cobertura de planos por máquina (Gestão de ativos), causas das quebras pelo texto de confirmação da IW47 e MTBF por intervalos.
+  Decisões do usuário: (1) MTBF — regra do site (dias × equipamentos ÷ quebras) ou do script (média das horas entre avarias), ou as duas;
+  (2) MTTR — o script usa o maior entre a duração do SAP e fim − início da avaria (precisa das colunas de hora da avaria na IW28);
+  (3) várias quebras no mesmo dia/equipamento: um evento ou vários; (4) backlog: lista de status de usuário (PRO/PLA/REP/RE2/RE3) e
+  centros (editáveis pelo PCM); (5) enviar IP15/IP17 como bases novas.
+
 - **Revisão das 7 "portas abertas" de site feito com IA (09/12/2026, vídeo do usuário):** chave no navegador, `.env` publicado, login só no
   navegador, admin escondido e troca de número na URL conferidos sem falha (todas as rotas e ações conferem sessão, aba e perfil no
   servidor; dados pessoais só pelo login da sessão); sem Supabase. Novo: limite de logins errados por IP. Decisões do usuário: fotos do

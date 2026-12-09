@@ -349,6 +349,11 @@
   `referencias/scripts_pcm/`, com o catálogo `CATALOGO.md` (o que cada um faz, entradas/saídas, cuidados). Consultar antes de recriar
   uma regra de indicador ou um script do SAP. Nunca copiar para este repositório (variantes e bases da empresa) nem executar os que
   gravam no SAP sem o usuário.
+- **Regras dos scripts no site (pedido do usuário, 09/12/2026):** entregas em partes. 1) Notas → "Y1 fora da quebra" (`/notas?vista=y1`,
+  `lib/wcm/notasErradas.ts`, regra do "Acha_notas_erradas"): nota Y1 cuja ordem está na IW38, não é YM11 e não tem plano (não conta como
+  quebra em `marcarQuebras`; corrigir no SAP: nota → Y2 ou ordem → YM11), CSV `?vista=y1` em `/api/notas`. Próximas: backlog "prontas
+  para programar" (Ordens), cobertura de planos por máquina, causas das quebras (IW47) e MTBF por intervalos — regras de MTBF/MTTR do
+  script × do site dependem de decisão do usuário (ver `docs/pendencias.md`).
 
 ## Estrutura
 - `web/`: o site (Next.js 16 na Vercel) — leia `web/AGENTS.md` antes de mexer. É o único código do repositório:

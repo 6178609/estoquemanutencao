@@ -19,6 +19,7 @@ import { eixoTempo } from "../ordens/_comum/tempo";
 import { faixaDe, paginar, type Params } from "../ordens/_comum/url";
 import { AbasNotas } from "./AbasNotas";
 import { BacklogF26 } from "./BacklogF26";
+import { NotasY1 } from "./NotasY1";
 import { COLUNAS, FAIXAS_IDADE, type CampoFn, comCampo, linha, notasDaPagina, ordenarNotas } from "./dados";
 
 export const metadata: Metadata = { title: "Notas" };
@@ -33,6 +34,7 @@ export default async function Notas(props: { searchParams: Promise<Params> }) {
   await exigir("notas");
   const params = await props.searchParams;
   if (params.vista === "backlog") return <BacklogF26 params={params} />;
+  if (params.vista === "y1") return <NotasY1 params={params} />;
   const c = await contexto(params);
   const abas = <AbasNotas params={params} atual="notas" />;
   if (!c.b.notas.dados) return <PaginaWcm barra={barra(c)}><Cabecalho titulo="Notas de manutenção" />{abas}<SemDados base="IW28 (notas)" /></PaginaWcm>;
