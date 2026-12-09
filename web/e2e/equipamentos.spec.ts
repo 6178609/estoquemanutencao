@@ -6,7 +6,7 @@ import { entrarNaDemo, telaAbriu } from "./apoio";
 test("equipamentos: a lista filtra, abre a ficha do ativo e navega pela árvore", async ({ page }) => {
   const erros = await entrarNaDemo(page);
   await telaAbriu(page, "/equipamentos");
-  await expect(page.getByRole("link", { name: "Equipamentos", exact: true }).and(page.locator("[aria-current=page]"))).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Seções da aba" }).getByRole("link", { name: "Equipamentos", exact: true }).and(page.locator("[aria-current=page]"))).toBeVisible();
   await expect(page.getByText("Sem TAG")).toBeVisible();
   // inativos escondidos por padrão; "Mostrar inativos" traz o selo
   await expect(page.getByText("Inativo", { exact: true })).toHaveCount(0);

@@ -36,17 +36,17 @@ export function Secao({ titulo, destaque, sub, acoes, children }: { titulo: stri
 }
 
 /** Abas internas por endereço (?visao=…), mantendo os filtros. */
-export function AbasVisao({ visoes, atual, params, chave = "visao" }: { visoes: string[]; atual: string; params: Record<string, string | string[] | undefined>; chave?: string }) {
+export function AbasVisao({ visoes, atual, params, chave = "visao", rotulo = "Seções da aba" }: { visoes: string[]; atual: string; params: Record<string, string | string[] | undefined>; chave?: string; rotulo?: string }) {
   const base = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (k === chave || v == null ? [] : (Array.isArray(v) ? v : [v]).map((x) => [k, x]))));
   return (
-    <nav className="flex flex-wrap gap-1">
+    <nav aria-label={rotulo} className="flex flex-wrap gap-1">
       {visoes.map((v) => {
         const p = new URLSearchParams(base);
         p.set(chave, v);
         return (
           <Link prefetch={false} key={v} href={`?${p.toString()}`} scroll={false} aria-current={v === atual ? "page" : undefined}
             className={clsx("inline-flex min-h-11 items-center rounded-full px-4 py-2 text-[13.5px] transition",
-              v === atual ? "bg-superficie-3 font-medium text-texto" : "text-texto-3 hover:bg-superficie-2 hover:text-texto")}>
+              v === atual ? "bg-superficie-3 font-semibold text-texto shadow-[inset_0_-2px_0_currentColor]" : "text-texto-3 hover:bg-superficie-2 hover:text-texto")}>
             {v}
           </Link>
         );
@@ -59,7 +59,7 @@ export function Aviso({ children, tom = "laranja" }: { children: React.ReactNode
   return (
     <div className="aviso-entra flex gap-3 rounded-cartao border border-borda bg-superficie-2 px-4 py-3 text-[13.5px] text-texto-2">
       <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: tom === "azul" ? "var(--serie-1)" : "var(--st-serio)" }} />
-      <div>{children}</div>
+      <div className="max-w-[75ch]">{children}</div>
     </div>
   );
 }
