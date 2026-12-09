@@ -4,6 +4,7 @@ import { lerCadastro } from "../dados/cadastros";
 import { bases } from "../wcm/dados";
 import * as hh from "../wcm/hh";
 import { ARQ_METAS, classeTipo, tiposDe } from "../wcm/indicadores";
+import { type Raiz, raizesDasProgramacoes } from "./maquinas";
 import { type Apontamento, classeDoTipo } from "./manutentores";
 import {
   ARQ, type AusenciaExterna, type AusenciasPorNp, chaveNp, chaveOrdem, lerAgenda, type OrdemResumo, type PessoaDaEquipe, paraIso,
@@ -98,4 +99,16 @@ export async function apontamentosIw47(): Promise<{ apontamentos: Apontamento[];
     if (!ultimoDia || data > ultimoDia) ultimoDia = data;
   }
   return { apontamentos, ultimoDia, atualizado: b.confirmacoes.atualizado ?? null, carregada: b.confirmacoes.dados != null };
+}
+
+/** Máquina raiz (IH08, "Equipamento superior") de cada programação, para o Calendário por máquina. */
+export async function raizesDaAgenda(programacoes: Programacao[]): Promise<Record<string, Raiz>> {
+  const b = await bases().catch(() => null);
+  const eqs = (b?.equipamentos.dados ?? []).map((e) => ({ equipamento: e.equipamento, denominacao: e.denominacao, superior: e.superior ?? "" }));
+  const doOrdem = new Map<string, string>();
+  for (const o of b?.ordens.dados ?? []) {
+    const k = o.ordem.trim().replace(/^0+/, "");
+    if (k && o.equipamento) doOrdem.set(k, o.equipamento);
+  }
+  return raizesDasProgramacoes(programacoes, eqs, doOrdem);
 }

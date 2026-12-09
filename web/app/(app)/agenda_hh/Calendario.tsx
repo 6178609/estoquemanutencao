@@ -1,15 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CalendarCheck, CalendarDays, Wrench } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarDays, Factory, Pencil, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Seletor } from "@/components/Campos";
+import { Gaveta } from "@/components/Gaveta";
 import { Cartao, Kpi, Selo } from "@/components/ui";
 import { alertasDoCalendario, resumoAlertasCalendario } from "@/lib/agendaHh/analise";
+import { type MaquinaDoDia, type MaquinaNaFaixa, type Raiz, calendarioPorMaquina, faixasDoDia } from "@/lib/agendaHh/maquinas";
 import {
-  type Alerta, type ItemCalendario, type Periodo, type Programacao, type Tecnico, TURNOS_PROGRAMACAO, calendario, comparar, deIso,
-  diaDaSemana, formatarHoras, formatarMinutos, mesCurto, periodoDaVisao, ROTULO_STATUS,
+  type Alerta, type Periodo, type Programacao, type Tecnico, TURNOS_PROGRAMACAO, comparar, deIso,
+  diaDaSemana, formatarData, formatarHoras, formatarMinutos, mesCurto, periodoDaVisao, ROTULO_STATUS,
 } from "@/lib/agendaHh/regras";
 
 import { SeletorPeriodo } from "./Comparativo";
@@ -23,26 +25,40 @@ const BORDA_STATUS: Record<string, string> = {
   concluida: "border-l-[var(--st-bom)]", reprogramada: "border-l-[var(--serie-2)]", programada: "border-l-[var(--serie-1)]",
 };
 
-export function Calendario({ tecnicos, programacoes, hoje, aoAbrir }: {
+const COR_STATUS = { concluida: "verde", reprogramada: "laranja", programada: "azul" } as const;
+const ROTULO_TURNO = (t: string) => t || "Sem turno";
+
+type Aberto = { dia: string; maquina?: string } | null;
+
+/**
+ * Calendário da programação por máquina raiz (pedido do usuário, 09/12/2026): no dia aparece só a máquina (raiz da árvore do
+ * IH08); tocar nela abre as atividades daquele dia em todos os componentes. Quadros de altura fixa, para o mês caber uniforme,
+ * divididos ao meio: em cima o 1º turno, embaixo o 2º turno e o Administrativo no meio, pegando os dois.
+ */
+export function Calendario({ tecnicos, programacoes, hoje, aoAbrir, raizes = {} }: {
   tecnicos: Tecnico[]; programacoes: Programacao[]; hoje: string;
-  /** Abre a programação para edição (num grupo com várias, a pessoa escolhe qual); sem ela, os itens são só leitura. */
+  /** Abre a programação para edição; sem ela, as atividades são só leitura. */
   aoAbrir?: (id: string) => void;
+  /** máquina raiz de cada programação (id → raiz), calculada no servidor pelo IH08 */
+  raizes?: Record<string, Raiz>;
 }) {
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoDaVisao("mes", hoje));
   const [area, setArea] = useState("");
   const [turno, setTurno] = useState("");
   const [soComProgramacao, setSoComProgramacao] = useState(false);
+  const [aberto, setAberto] = useState<Aberto>(null);
 
   const areas = useMemo(() => [...new Set(programacoes.map((p) => p.area).filter(Boolean))].sort(comparar), [programacoes]);
   const areaAtiva = areas.includes(area) ? area : "";
   const filtros = useMemo(() => ({ area: areaAtiva, turno }), [areaAtiva, turno]);
-  const cal = useMemo(() => calendario(programacoes, periodo, filtros), [programacoes, periodo, filtros]);
-  const porId = useMemo(() => new Map(programacoes.map((p) => [p.id, p])), [programacoes]);
+  const cal = useMemo(() => calendarioPorMaquina(programacoes, periodo, filtros, raizes), [programacoes, periodo, filtros, raizes]);
   const alertasDia = useMemo(() => alertasDoCalendario(tecnicos, programacoes, periodo, filtros), [tecnicos, programacoes, periodo, filtros]);
   const resumo = useMemo(() => resumoAlertasCalendario(alertasDia), [alertasDia]);
 
   const vazios = cal.datas.length ? diaDaSemana(cal.datas[0]) : 0;
   const datas = soComProgramacao ? cal.datas.filter((d) => cal.dias.has(d) || alertasDia.has(d)) : cal.datas;
+  const maquinasAbertas = aberto ? (cal.dias.get(aberto.dia) ?? []).filter((m) => !aberto.maquina || m.chave === aberto.maquina) : [];
+  const editar = aoAbrir ? (id: string) => { setAberto(null); aoAbrir(id); } : undefined;
 
   return (
     <div className="space-y-5">
@@ -63,7 +79,8 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir }: {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi rotulo="Dias no período" valor={String(cal.datas.length)} icone={CalendarDays} tom="azul" />
         <Kpi rotulo="Dias com programação" valor={String(cal.diasComProgramacao)} icone={CalendarCheck} tom="verde" />
-        <Kpi rotulo="Equipamentos relacionados" valor={String(cal.equipamentos)} icone={Wrench} tom="laranja" />
+        <Kpi rotulo="Máquinas programadas" valor={String(cal.maquinas)} icone={Factory} tom="laranja"
+          dica="Máquinas raiz (IH08, pelo equipamento superior) com alguma atividade no período" />
         <Kpi rotulo="Dias com alerta" valor={String(resumo.dias)} icone={AlertTriangle} tom="vermelho"
           status={resumo.dias ? { cor: "vermelho", texto: "Rever programação" } : { cor: "verde", texto: "Sem alertas" }}
           detalhe={resumo.dias ? `${resumo.sobrecarga} acima da jornada · ${resumo.foraDoDia} em dia sem expediente` : undefined}
@@ -75,6 +92,7 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir }: {
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-1 rounded-full bg-[var(--serie-2)]" />Reprogramada</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-1 rounded-full bg-[var(--st-bom)]" />Concluída</span>
         <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-[3px] border-2 border-[var(--st-critico)]" />Dia com alerta</span>
+        <span className="text-texto-3">Toque na máquina para ver as atividades do dia.</span>
       </div>
 
       <section aria-label="Calendário de programação" className="rounded-cartao border border-borda bg-superficie p-2 sm:p-3">
@@ -84,7 +102,8 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir }: {
         <ol className={clsx("grid grid-cols-1 gap-2 sm:grid-cols-2", !soComProgramacao && "lg:grid-cols-7")}>
           {!soComProgramacao && Array.from({ length: vazios }, (_, i) => <li key={`v${i}`} aria-hidden className="hidden lg:block" />)}
           {datas.map((d) => (
-            <Dia key={d} data={d} hoje={hoje} itens={cal.dias.get(d) ?? []} alertas={alertasDia.get(d) ?? []} turnoAtivo={turno} aoAbrir={aoAbrir} porId={porId} />
+            <Dia key={d} data={d} hoje={hoje} maquinas={cal.dias.get(d) ?? []} alertas={alertasDia.get(d) ?? []}
+              aoAbrirMaquina={(chave) => setAberto({ dia: d, maquina: chave })} aoAbrirDia={() => setAberto({ dia: d })} />
           ))}
         </ol>
         {!cal.total && (
@@ -94,120 +113,170 @@ export function Calendario({ tecnicos, programacoes, hoje, aoAbrir }: {
           </div>
         )}
       </section>
+
+      <Gaveta aberta={!!aberto} aoFechar={() => setAberto(null)}
+        titulo={aberto?.maquina ? (maquinasAbertas[0]?.nome ?? "Máquina") : aberto ? `Programação de ${formatarData(aberto.dia)}` : ""}
+        subtitulo={aberto ? (aberto.maquina
+          ? `${formatarData(aberto.dia)} · ${maquinasAbertas[0]?.atividades.length ?? 0} atividade(s) · ${formatarMinutos(maquinasAbertas[0]?.minutos ?? 0)}`
+          : `${maquinasAbertas.length} máquina(s) · ${formatarMinutos(maquinasAbertas.reduce((s, m) => s + m.minutos, 0))}`) : undefined}>
+        {aberto && (
+          <div className="space-y-5">
+            <AlertasDoDia alertas={(alertasDia.get(aberto.dia) ?? []).filter((a) => !aberto.maquina
+              || maquinasAbertas.some((m) => m.tecnicos.some((t) => t.toLocaleLowerCase("pt-BR") === a.nome.toLocaleLowerCase("pt-BR"))))} />
+            {maquinasAbertas.map((m) => <DetalheMaquina key={m.chave} maquina={m} comTitulo={!aberto.maquina} aoEditar={editar} />)}
+            {!maquinasAbertas.length && <p className="text-[13.5px] text-texto-3">Sem programação neste dia.</p>}
+          </div>
+        )}
+      </Gaveta>
     </div>
   );
 }
 
-function Dia({ data, hoje, itens, alertas, turnoAtivo, aoAbrir, porId }: {
-  data: string; hoje: string; itens: ItemCalendario[]; alertas: Alerta[]; turnoAtivo: string; aoAbrir?: (id: string) => void;
-  porId: Map<string, Programacao>;
+function Dia({ data, hoje, maquinas, alertas, aoAbrirMaquina, aoAbrirDia }: {
+  data: string; hoje: string; maquinas: MaquinaDoDia[]; alertas: Alerta[]; aoAbrirMaquina: (chave: string) => void; aoAbrirDia: () => void;
 }) {
   const w = diaDaSemana(data);
   const fimDeSemana = w === 0 || w === 6;
-  const sobrecarga = alertas.filter((a) => a.motivo === "sobrecarga");
-  const fora = alertas.filter((a) => a.motivo !== "sobrecarga");
-  const nomesAlerta = new Set(alertas.map((a) => a.nome.toLocaleLowerCase("pt-BR")));
   const ehHoje = data === hoje;
-  // o Administrativo fica entre o 1º e o 2º turno (metade em cada), como no dia de trabalho
-  const grupos: [string, string][] = [["1º turno", "1º turno"], ["Administrativo", "Administrativo"], ["2º turno", "2º turno"], ["", "Sem turno"]];
-  const total = itens.reduce((s, i) => s + i.minutos, 0);
+  const total = maquinas.reduce((s, m) => s + m.minutos, 0);
+  const nomesAlerta = new Set(alertas.map((a) => a.nome.toLocaleLowerCase("pt-BR")));
+  const faixas = faixasDoDia(maquinas);
+  const chip = { nomesAlerta, aoAbrirMaquina, aoAbrirDia };
   return (
     <li aria-current={ehHoje ? "date" : undefined}
-      className={clsx("flex min-h-[120px] min-w-0 flex-col rounded-xl border p-2.5",
+      className={clsx("flex min-h-[4.5rem] min-w-0 flex-col overflow-hidden rounded-xl border p-2 sm:h-[16rem]",
         alertas.length ? "border-2 border-[var(--st-critico)]" : ehHoje ? "border-2 border-[var(--acao)]" : "border-borda",
-        fimDeSemana && !itens.length ? "bg-superficie-2" : "bg-superficie")}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-baseline gap-1.5">
-          <strong className="num font-display text-[20px] leading-none">{deIso(data)?.getUTCDate()}</strong>
-          <span className="text-[12px] text-texto-3">{mesCurto(data)}</span>
+        fimDeSemana && !maquinas.length ? "bg-superficie-2" : "bg-superficie")}>
+      <div className="flex items-center justify-between gap-1">
+        <button type="button" onClick={aoAbrirDia} disabled={!maquinas.length && !alertas.length}
+          className="-m-1 flex min-h-11 items-baseline gap-1.5 rounded-md p-1 text-left transition enabled:hover:bg-superficie-2 sm:min-h-8"
+          aria-label={`${SEMANA_LONGA[w]}, ${deIso(data)?.getUTCDate()} de ${mesCurto(data)}${ehHoje ? ", hoje" : ""}: ver o dia`}>
+          <strong className="num font-display text-[18px] leading-none">{deIso(data)?.getUTCDate()}</strong>
+          <span className={clsx("text-[12px] text-texto-3", deIso(data)?.getUTCDate() !== 1 && "lg:hidden")}>{mesCurto(data)}</span>
           <span className={clsx("text-[12px] text-texto-3", !fimDeSemana && "lg:hidden")}>· {SEMANA[w]}</span>
-          <span className="sr-only">{SEMANA_LONGA[w]}{ehHoje ? ", hoje" : ""}</span>
-        </div>
-        {total > 0 && <span className="num text-[11.5px] text-texto-3" title="Tempo programado no dia">{formatarMinutos(total)}</span>}
+        </button>
+        <span className="flex items-center gap-1">
+          {alertas.length > 0 && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--selo-critico-fundo)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--selo-critico-texto)]"
+              title={alertas.map((a) => `${a.nome}: ${a.motivo === "sobrecarga" ? "acima da jornada" : `em ${a.motivo}`}`).join(" • ")}>
+              <AlertTriangle className="size-3" aria-hidden />{alertas.length}<span className="sr-only"> alerta(s)</span>
+            </span>
+          )}
+          {total > 0 && <span className="num whitespace-nowrap text-[11px] text-texto-3" title="Tempo programado no dia">{formatarMinutos(total)}</span>}
+        </span>
       </div>
 
-      {alertas.length > 0 && (
-        <div className="mt-2 space-y-1">
-          <div className="flex flex-wrap gap-1">
-            {sobrecarga.length > 0 && <Selo cor="vermelho"><AlertTriangle className="size-3" aria-hidden />Acima da jornada</Selo>}
-            {[...new Set(fora.map((a) => a.motivo))].map((m) => <Selo key={m} cor="laranja">Em {m}</Selo>)}
-          </div>
-          <ul className="space-y-0.5 text-[11.5px] leading-snug text-[var(--selo-critico-texto)]">
-            {alertas.map((a) => (
-              <li key={`${a.tecnicoId}-${a.motivo}`} className="break-words">
-                <b className="font-semibold">{a.nome}</b>:{" "}
-                {a.motivo === "sobrecarga" ? `${formatarHoras(a.programado)} programadas / ${formatarHoras(a.disponivel)} no dia`
-                  : `${formatarHoras(a.programado)} em dia de ${a.motivo}`}
-              </li>
-            ))}
-          </ul>
+      {!maquinas.length ? <span className="mt-1.5 text-[12px] text-texto-4">Sem programação</span> : (
+        // metade de cima = 1º turno, de baixo = 2º turno; o Administrativo fica no meio, sobre a linha, pegando os dois
+        <div className="relative mt-1 grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-y-1">
+          <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-borda-forte" />
+          <Faixa rotulo="1º turno" itens={faixas["1"]} max={2} {...chip} />
+          {faixas.adm.length > 0 ? <Faixa rotulo="Administrativo" itens={faixas.adm} max={1} adm {...chip} /> : <span />}
+          <Faixa rotulo="2º turno" itens={faixas["2"]} max={2} {...chip} />
         </div>
       )}
-
-      <div className="mt-2 flex-1 space-y-2">
-        {!itens.length ? <span className="text-[12px] text-texto-4">Sem programação</span> : grupos.map(([t, rotulo]) => {
-          const g = itens.filter((i) => i.turno === t);
-          if (!g.length && (t === "" || t === "Administrativo" || turnoAtivo)) return null;
-          const adm = t === "Administrativo";
-          return (
-            <div key={rotulo} className={clsx(adm && "-mx-1 rounded-lg border border-dashed border-[var(--borda-forte)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-marca-500)_7%,transparent)_50%,color-mix(in_srgb,var(--color-alp-azul)_7%,transparent)_50%)] px-1 py-1.5")}>
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-texto-3">
-                {rotulo}{adm && <span className="font-normal normal-case tracking-normal text-texto-4"> · entre o 1º e o 2º turno</span>}
-              </div>
-              {g.length ? (
-                <ul className="space-y-1">
-                  {g.map((i) => <Item key={i.id + i.turno} item={i} alerta={i.tecnicos.some((n) => nomesAlerta.has(n.toLocaleLowerCase("pt-BR")))} aoAbrir={aoAbrir} porId={porId} />)}
-                </ul>
-              ) : <span className="text-[12px] text-texto-4">Sem programação</span>}
-            </div>
-          );
-        })}
-      </div>
     </li>
   );
 }
 
-function Item({ item, alerta, aoAbrir, porId }: { item: ItemCalendario; alerta: boolean; aoAbrir?: (id: string) => void;
-  porId: Map<string, Programacao> }) {
-  const [escolher, setEscolher] = useState(false);
-  const varias = item.ids.length > 1;
-  const detalhe = `${item.tecnicos.join(", ") || "Sem técnico"} • ${formatarMinutos(item.minutos)}${item.quantidade > 1 ? ` • ${item.quantidade} programações` : ""}`;
-  const conteudo = (
-    <>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <Wrench className="size-3.5 shrink-0 text-texto-3" aria-hidden />
-        <strong className="min-w-0 break-words text-[12.5px] font-semibold text-texto">{item.equipamento}</strong>
-        {alerta && <AlertTriangle className="size-3.5 shrink-0 text-[var(--selo-critico-texto)]" aria-label="Técnico com alerta neste dia" />}
-      </span>
-      <span className="block break-words text-[11.5px] text-texto-3">{detalhe}</span>
-    </>
-  );
-  const cls = clsx("block w-full min-w-0 rounded-lg border border-l-4 border-borda px-2 py-1.5 text-left",
-    BORDA_STATUS[item.status] ?? "border-l-[var(--texto-4)]", alerta ? "bg-[var(--selo-critico-fundo)]" : "bg-superficie-2");
-  const titulo = item.descricoes.join(" • ") || undefined;
+/** Uma faixa do quadro do dia (turno): até `max` máquinas; com mais, `max − 1` e o "+N" que abre o dia. */
+function Faixa({ rotulo, itens, max, adm, nomesAlerta, aoAbrirMaquina, aoAbrirDia }: {
+  rotulo: string; itens: MaquinaNaFaixa[]; max: number; adm?: boolean; nomesAlerta: Set<string>;
+  aoAbrirMaquina: (chave: string) => void; aoAbrirDia: () => void;
+}) {
+  const visiveis = itens.length > max ? itens.slice(0, max - 1) : itens, resto = itens.length - visiveis.length;
   return (
-    <li>
-      {aoAbrir ? (
-        <button type="button" onClick={() => (varias ? setEscolher((v) => !v) : aoAbrir(item.id))} title={titulo}
-          aria-expanded={varias ? escolher : undefined} className={clsx(cls, "min-h-11 transition hover:border-borda-forte")}>{conteudo}</button>
-      ) : <div title={titulo} className={cls}>{conteudo}</div>}
-      {aoAbrir && varias && escolher && (
-        <ul className="mt-1 space-y-1 pl-2" aria-label={`Escolha qual programação de ${item.equipamento} abrir`}>
-          {item.ids.map((id) => {
-            const p = porId.get(id);
-            if (!p) return null;
-            return (
-              <li key={id}>
-                <button type="button" onClick={() => { setEscolher(false); aoAbrir(id); }}
-                  className="block min-h-11 w-full min-w-0 rounded-lg border border-borda bg-superficie px-2 py-1.5 text-left text-[11.5px] transition hover:border-borda-forte">
-                  <span className="block break-words font-semibold text-texto">Ordem {p.ordem || "—"} · {ROTULO_STATUS[p.status]}</span>
-                  <span className="block break-words text-texto-3">{p.tecnicoNome || "Sem técnico"} • {formatarMinutos(p.minutos)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+    <div className={clsx("relative flex min-h-0 flex-col gap-0.5 overflow-hidden", adm && "z-[1]")} role="group" aria-label={rotulo}>
+      {!adm && <span className="text-[10.5px] font-semibold uppercase leading-4 tracking-[0.05em] text-texto-3">{rotulo}</span>}
+      {visiveis.map((m) => (
+        <button key={m.chave} type="button" onClick={() => aoAbrirMaquina(m.chave)}
+          title={`${m.nome} — ${rotulo}: ${m.atividades} atividade(s), ${formatarMinutos(m.minutos)}`}
+          className={clsx("flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 rounded-md border border-l-4 px-1.5 text-left transition hover:border-borda-forte sm:min-h-7",
+            BORDA_STATUS[m.status] ?? "border-l-[var(--texto-4)]", adm ? "border-dashed border-borda-forte" : "border-borda",
+            m.tecnicos.some((t) => nomesAlerta.has(t.toLocaleLowerCase("pt-BR"))) ? "bg-[var(--selo-critico-fundo)]" : adm ? "bg-superficie" : "bg-superficie-2")}>
+          {adm && <span className="shrink-0 rounded bg-superficie-2 px-1 text-[9.5px] font-semibold uppercase text-texto-3" title="Administrativo (pega os dois turnos)">ADM</span>}
+          <span className="min-w-0 flex-1 truncate text-[11.5px] font-semibold leading-tight text-texto">{m.nome}</span>
+          {/* na grade de 7 colunas o nome tem prioridade; o tempo fica na dica e na gaveta */}
+          <span className="num shrink-0 text-[10.5px] text-texto-3 lg:hidden">{formatarMinutos(m.minutos)}</span>
+        </button>
+      ))}
+      {!itens.length && !adm && <span className="text-[11px] leading-4 text-texto-4">—</span>}
+      {resto > 0 && (
+        <button type="button" onClick={aoAbrirDia} className="min-h-11 shrink-0 rounded-md text-left text-[11.5px] font-medium text-acao transition hover:underline sm:min-h-6">
+          + {resto} máquina{resto > 1 ? "s" : ""}
+        </button>
       )}
+    </div>
+  );
+}
+
+function AlertasDoDia({ alertas }: { alertas: Alerta[] }) {
+  if (!alertas.length) return null;
+  return (
+    <div className="rounded-xl border border-[var(--st-critico)] bg-[var(--selo-critico-fundo)] p-3">
+      <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--selo-critico-texto)]">
+        <AlertTriangle className="size-4" aria-hidden />Alertas do dia
+      </div>
+      <ul className="space-y-0.5 text-[12.5px] leading-snug text-[var(--selo-critico-texto)]">
+        {alertas.map((a) => (
+          <li key={`${a.tecnicoId}-${a.motivo}`}>
+            <b className="font-semibold">{a.nome}</b>:{" "}
+            {a.motivo === "sobrecarga" ? `${formatarHoras(a.programado)} programadas / ${formatarHoras(a.disponivel)} no dia`
+              : `${formatarHoras(a.programado)} em dia de ${a.motivo}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function DetalheMaquina({ maquina, comTitulo, aoEditar }: { maquina: MaquinaDoDia; comTitulo: boolean; aoEditar?: (id: string) => void }) {
+  const turnos = [...new Set(maquina.atividades.map((a) => a.turno || ""))];
+  return (
+    <section className="space-y-3">
+      {comTitulo && (
+        <h3 className="flex items-baseline justify-between gap-2 border-b border-borda pb-1.5">
+          <span className="font-display text-[15px] font-semibold">{maquina.nome}{maquina.codigo && <span className="num ml-1.5 text-[12px] font-normal text-texto-3">{maquina.codigo}</span>}</span>
+          <span className="num shrink-0 text-[12px] text-texto-3">{maquina.atividades.length} ativ. · {formatarMinutos(maquina.minutos)}</span>
+        </h3>
+      )}
+      {!comTitulo && maquina.codigo && <p className="num text-[12px] text-texto-3">Máquina {maquina.codigo} · técnicos: {maquina.tecnicos.join(", ") || "—"}</p>}
+      {turnos.map((t) => (
+        <div key={t || "sem"}>
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-texto-3">{ROTULO_TURNO(t)}</div>
+          <ul className="space-y-1.5">
+            {maquina.atividades.filter((a) => (a.turno || "") === t).map((a) => <Atividade key={a.id} a={a} aoEditar={aoEditar} />)}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Atividade({ a, aoEditar }: { a: Programacao; aoEditar?: (id: string) => void }) {
+  return (
+    <li className={clsx("rounded-lg border border-l-4 border-borda bg-superficie-2 px-3 py-2", BORDA_STATUS[a.status] ?? "border-l-[var(--texto-4)]")}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Wrench className="size-3.5 shrink-0 text-texto-3" aria-hidden />
+            <strong className="min-w-0 break-words text-[13px] font-semibold text-texto">{a.equipamento || "Sem equipamento"}</strong>
+          </div>
+          <p className="mt-0.5 break-words text-[12.5px] text-texto-2">{a.descricao || "—"}</p>
+          <p className="mt-0.5 text-[12px] text-texto-3">
+            <span className="num">Ordem {a.ordem || "—"}</span>{a.tipoOrdem && <> · {a.tipoOrdem}</>} · {a.tecnicoNome || "Sem técnico"} · <span className="num">{formatarMinutos(a.minutos)}</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <Selo cor={COR_STATUS[a.status] ?? "cinza"}>{ROTULO_STATUS[a.status]}</Selo>
+          {aoEditar && (
+            <button type="button" onClick={() => aoEditar(a.id)} aria-label={`Editar a programação da ordem ${a.ordem || "sem número"}`}
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-borda bg-superficie px-2.5 sm:min-h-9 text-[12px] font-medium transition hover:border-borda-forte">
+              <Pencil className="size-3.5" aria-hidden />Editar
+            </button>
+          )}
+        </div>
+      </div>
     </li>
   );
 }

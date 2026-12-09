@@ -9,8 +9,11 @@ import {
  */
 
 const AREAS = ["Mecânica", "Elétrica", "Instrumentação", "Utilidades"];
-const EQUIPAMENTOS = ["PRENSA-01", "PRENSA-02", "PRENSA-03", "MISTURADOR-01", "MISTURADOR-02", "EXTRUSORA-01", "INJETORA-01",
-  "INJETORA-02", "VULCANIZADORA-01", "COMPRESSOR-01"];
+// equipamentos e componentes do IH08 fictício (lib/wcm/demo.ts), para o Calendário agrupar pela máquina raiz; o último não casa
+const EQUIPAMENTOS = ["10000100 · Prensa hidráulica 01", "10000501 · Motor elétrico - Prensa hidráulica 01",
+  "10000502 · Sensor de vibração - Motor elétrico", "10000101 · Injetora 01", "10000503 · Motor elétrico - Injetora 01",
+  "10000505 · Redutor - Injetora 01", "10000102 · Esteira de montagem 01", "10000509 · Painel elétrico - Esteira de montagem 01",
+  "10000103 · Compressor 01", "COMPRESSOR-AR-02"];
 const TIPOS_ORDEM = ["YM11", "YM12", "YM13", "YM14", "YM15", "YM16", "YM17", "YM18", "YM19", "YM20"];
 const DESCRICOES = ["Troca de rolamento", "Inspeção de vazamento", "Ajuste de pressão", "Lubrificação geral",
   "Substituição de correia", "Calibração de sensor", "Revisão do painel elétrico", "Troca de mangueira hidráulica",
