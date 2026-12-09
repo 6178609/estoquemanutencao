@@ -351,8 +351,12 @@
   gravam no SAP sem o usuário.
 - **Regras dos scripts no site (pedido do usuário, 09/12/2026):** entregas em partes. 1) Notas → "Y1 fora da quebra" (`/notas?vista=y1`,
   `lib/wcm/notasErradas.ts`, regra do "Acha_notas_erradas"): nota Y1 cuja ordem está na IW38, não é YM11 e não tem plano (não conta como
-  quebra em `marcarQuebras`; corrigir no SAP: nota → Y2 ou ordem → YM11), CSV `?vista=y1` em `/api/notas`. Próximas: backlog "prontas
-  para programar" (Ordens), cobertura de planos por máquina, causas das quebras (IW47) e MTBF por intervalos — regras de MTBF/MTTR do
+  quebra em `marcarQuebras`; corrigir no SAP: nota → Y2 ou ordem → YM11), CSV `?vista=y1` em `/api/notas`. 2) Ordens → "Para programar"
+  (`/ordens?vista=programar`, `lib/wcm/backlogProgramacao.ts`, regra do "Backlog_pla_pro"): ordens em aberto não-YM11 com status do usuário
+  PRO/PLA/REP/RE2/RE3, horas planejadas e centros pela IW38OP (no lugar da IW37N), horas apontadas pela IW47; classe única na ordem
+  pendente a encerrar > terceiros (TERC_INT) > ferramentaria (SRV_MATZ/GPM) > sem tempo esperado > centro incorreto (COMPONEN, MONTAGEM,
+  LUBRIF, FERRAMEN, UTILIDAD, MISTURA) > pronta; especialidade ELE_/MEC_/ELM; período global não vale; CSV `?vista=programar` em
+  `/api/ordens`. Próximas: cobertura de planos por máquina, causas das quebras (IW47) e MTBF por intervalos — regras de MTBF/MTTR do
   script × do site dependem de decisão do usuário (ver `docs/pendencias.md`).
 
 ## Estrutura

@@ -19,6 +19,7 @@ import { Numeros } from "./_comum/Numeros";
 import { TabelaDados, type Linha } from "./_comum/TabelaDados";
 import { eixoTempo } from "./_comum/tempo";
 import { paginar, um, type Params } from "./_comum/url";
+import { AbasOrdens, Programar } from "./Programar";
 import { COLUNAS, NATUREZAS, type CampoFn, colunasEscolhidas, comCampo, linha, opcoesFiltro, ordenarOrdens, ordensDaPagina } from "./dados";
 
 export const metadata: Metadata = { title: "Ordens" };
@@ -39,8 +40,10 @@ const GRUPOS_SIT: { nome: string; cor: Cor; de: string[] }[] = [
 export default async function Ordens(props: { searchParams: Promise<Params> }) {
   await exigir("ordens");
   const params = await props.searchParams;
+  if (params.vista === "programar") return <Programar params={params} />;
   const c = await contexto(params);
-  if (!c.b.ordens.dados) return <PaginaWcm barra={barra(c)}><Cabecalho titulo="Ordens de manutenção" /><SemDados base="IW38 (ordens)" /></PaginaWcm>;
+  const abas = <AbasOrdens params={params} atual="lista" />;
+  if (!c.b.ordens.dados) return <PaginaWcm barra={barra(c)}><Cabecalho titulo="Ordens de manutenção" />{abas}<SemDados base="IW38 (ordens)" /></PaginaWcm>;
   const [[atual, anterior], serie] = await Promise.all([resultados(c), serieMensal(c)]);
   const { base, filtradas } = ordensDaPagina(c, params);
   const campoEq = await campoDoEquipamento(c);
@@ -60,6 +63,7 @@ export default async function Ordens(props: { searchParams: Promise<Params> }) {
     <PaginaWcm barra={barra(c)}>
       <Cabecalho titulo="Ordens de manutenção," destaque="filtre, pesquise e abra o detalhe de cada uma." sobre="IW38 · Planejamento"
         subtitulo="As ordens do recorte (área, setor, centro e tipo da barra acima) com data no período. Clique numa linha para ver operações, apontamentos e o histórico do equipamento." />
+      {abas}
 
       <Secao titulo="Indicadores" destaque="do recorte" sub="Variação contra o período anterior de mesma duração; passe o mouse no nome para ver a fórmula.">
         <GradeKpis kpis={KPIS.map((id) => ind.POR_ID[id])} atual={atual} anterior={anterior} metas={c.cad.metas} serie={serie} link={false} />
