@@ -112,9 +112,10 @@
   faixa entre o 1º e o 2º turno (metade em cada); a planilha aceita "ADM", "1", "2o turno" etc. (`turnoDaCelula`).
 - **Calendário por máquina raiz (pedido do usuário, 09/12/2026):** no dia aparece só a máquina raiz (árvore do IH08 pelo
   "Equipamento superior"; código no começo do texto → ordem da IW38 → denominação única → o próprio texto; `raizesDasProgramacoes`/
-  `calendarioPorMaquina` em `lib/agendaHh/maquinas.ts`, `raizesDaAgenda` em `lib/agendaHh/dados.ts`). Quadro do dia de altura fixa,
+  `calendarioPorMaquina` em `lib/agendaHh/maquinas.ts`, `raizesDaAgenda` em `lib/agendaHh/dados.ts`). Quadro do dia de altura igual para todos,
   **dividido ao meio**: em cima o 1º turno, embaixo o 2º turno e o Administrativo (e o sem turno) no meio, sobre a linha (`faixasDoDia`);
-  até 2 máquinas por turno (senão 1 + "+N"); tocar na máquina abre a gaveta com todas as atividades dela no dia, por turno, com Editar.
+  **todas** as máquinas raiz de cada turno, sem resumo "+N", para o PCP ver todas as máquinas que vão parar (pedido do usuário, 09/12/2026; quadros com a altura do dia
+  mais cheio do período); tocar na máquina abre a gaveta com todas as atividades dela no dia, por turno, com Editar.
 
 ## UBM (aba `ubm`, pedido do usuário, 22/11/2026)
 - Armário kanban em campo com itens do Almox ("UBM (armário kanban)", grupo Custos e suprimentos). Spec em
