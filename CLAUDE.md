@@ -343,6 +343,13 @@
 - **Agulhas de costura fora do estoque (pedido do PCM, 17/11/2026):** os PDMs de agulha de costura (`PDM_FORA_DO_ESTOQUE` em
   `lib/dados/materiais.ts`) saem da aba Estoque e da fila de busca de fotos; fotos já gravadas delas foram apagadas.
 
+## Scripts do PCM (referência, pedido do usuário, 09/12/2026)
+- Os scripts do usuário (automação do SAP GUI em Python/VBS/VBA: IW38, IW37N, IW28/IW29, IP19, IW21/IW22, IW32/IW33, IE01, IH09,
+  apontamento e encerramento; cálculos de MTBF/MTTR, taxa de quebra, P3M, backlog) ficam **só no repositório de dados**, em
+  `referencias/scripts_pcm/`, com o catálogo `CATALOGO.md` (o que cada um faz, entradas/saídas, cuidados). Consultar antes de recriar
+  uma regra de indicador ou um script do SAP. Nunca copiar para este repositório (variantes e bases da empresa) nem executar os que
+  gravam no SAP sem o usuário.
+
 ## Estrutura
 - `web/`: o site (Next.js 16 na Vercel) — leia `web/AGENTS.md` antes de mexer. É o único código do repositório:
   o site antigo (Streamlit), o robô do SAP, o sincronizador do PC e o Calendário de ordens foram apagados.
