@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomInt } from "node:crypto";
 
-import { fotosDoCadastro, MAX_FOTOS, refFoto, REGEX_ID_FOTO } from "../fotoMaterial";
+import { type AutorFoto, autoresDoCadastro, fotosDoCadastro, MAX_FOTOS, refFoto, REGEX_ID_FOTO } from "../fotoMaterial";
 import { estoque } from "./bases";
 import { gravarCadastroLote, lerCadastro } from "./cadastros";
 import { fonte, FonteErro } from "./fonte";
@@ -136,7 +136,8 @@ export async function adicionarFotoMaterial(material: string, bytes: Uint8Array,
       const lista = fotosDoCadastro(atual as { foto?: unknown; fotos?: unknown } | undefined);
       if (lista.length >= MAX_FOTOS) throw limite();
       nova = [...lista, ref];
-      return { ...(atual ?? {}), foto: nova[0], fotos: nova, foto_versao: null };
+      const autores = { ...autoresDoCadastro(atual as { fotos_por?: unknown } | undefined, lista), [ref]: { por, em: new Date().toISOString() } };
+      return { ...(atual ?? {}), foto: nova[0], fotos: nova, foto_versao: null, fotos_por: autores };
     },
   }, por, true);
   return nova;
@@ -154,11 +155,18 @@ export async function alterarFotoMaterial(material: string, acao: "principal" | 
       const lista = fotosDoCadastro(atual as { foto?: unknown; fotos?: unknown } | undefined);
       if (!lista.includes(ref)) throw new FonteErro("Essa foto já não está no cadastro. Atualize a tela e tente de novo.");
       nova = acao === "principal" ? [ref, ...lista.filter((r) => r !== ref)] : lista.filter((r) => r !== ref);
-      if (!nova.length) return { ...(atual ?? {}), foto: null, fotos: null, foto_versao: null };
-      return { ...(atual ?? {}), foto: nova[0], fotos: nova, foto_versao: null };
+      if (!nova.length) return { ...(atual ?? {}), foto: null, fotos: null, foto_versao: null, fotos_por: null };
+      return { ...(atual ?? {}), foto: nova[0], fotos: nova, foto_versao: null,
+        fotos_por: autoresDoCadastro(atual as { fotos_por?: unknown } | undefined, nova) };
     },
   }, por, true);
   return nova;
+}
+
+/** Quem enviou cada foto do material (depois de gravar: o cadastro em cache já é o novo). */
+export async function autoresFotos(material: string, fotos: string[]): Promise<Record<string, AutorFoto>> {
+  const cad = await lerCadastro(CADASTRO);
+  return autoresDoCadastro(cad[material] as { fotos_por?: unknown } | undefined, fotos);
 }
 
 /** Lê a foto (ou a miniatura) de uma foto extra (`id`) ou da principal. Sem a nova, tenta a do site antigo. */

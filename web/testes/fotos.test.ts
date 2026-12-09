@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { lerRefFoto } from "@/lib/fotoMaterial";
+import { autoresDoCadastro, lerRefFoto, textoAutorFoto } from "@/lib/fotoMaterial";
 import { gravarCadastroLote } from "@/lib/dados/cadastros";
 import { _definirFonte } from "@/lib/dados/fonte";
 import { chaveSugestao, removerSugestao } from "@/lib/dados/fotosSugestao";
 import {
-  adicionarFotoMaterial, alterarFotoMaterial, caminhoFoto, lerFotoMaterial, materialValido, podeEnviar, tipoImagem, versaoFoto,
+  adicionarFotoMaterial, alterarFotoMaterial, autoresFotos, caminhoFoto, lerFotoMaterial, materialValido, podeEnviar, tipoImagem, versaoFoto,
 } from "@/lib/dados/fotos";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
@@ -70,6 +70,29 @@ describe("foto do material", () => {
     expect(sem).not.toContain(refs[3]);
     expect(sem[0]).toBe(refs[0]);
     await expect(alterarFotoMaterial(m, "remover", refs[3], "Teste")).rejects.toThrow(/já não está/);
+  });
+  it("guarda quem enviou cada foto; tirar a foto tira o autor", async () => {
+    const m = "999004";
+    const [r1] = await adicionarFotoMaterial(m, new Uint8Array([...JPEG, 1]), null, "Pessoa A");
+    const lista = await adicionarFotoMaterial(m, new Uint8Array([...JPEG, 2]), null, "Pessoa B");
+    const autores = await autoresFotos(m, lista);
+    expect(autores[r1].por).toBe("Pessoa A");
+    expect(autores[lista[1]].por).toBe("Pessoa B");
+    expect(Number.isNaN(Date.parse(autores[r1].em))).toBe(false);
+    const trocada = await alterarFotoMaterial(m, "principal", lista[1], "Pessoa C");
+    expect((await autoresFotos(m, trocada))[lista[1]].por).toBe("Pessoa B"); // trocar a principal não muda o autor
+    const sem = await alterarFotoMaterial(m, "remover", r1, "Pessoa C");
+    expect(Object.keys(await autoresFotos(m, sem))).toEqual([lista[1]]);
+  });
+  it("autores: ignora lixo, foto fora da lista e chave herdada; texto com a data de Brasília", () => {
+    const fotos = ["app/fotos/materiais/1~abcdef1?v=1"];
+    const info = { fotos_por: JSON.parse('{"__proto__": {"por": "x"}, "app/fotos/materiais/1~abcdef1?v=1": {"por": " Fulano ", "em": "2026-10-25T02:00:00Z"}, "outra": {"por": "Y"}}') };
+    expect(autoresDoCadastro(info, fotos)).toEqual({ [fotos[0]]: { por: "Fulano", em: "2026-10-25T02:00:00Z" } });
+    expect(autoresDoCadastro({ fotos_por: [1] }, fotos)).toEqual({});
+    expect(autoresDoCadastro({ fotos_por: { [fotos[0]]: { por: 5 } } }, fotos)).toEqual({});
+    expect(textoAutorFoto({ por: "Fulano", em: "2026-10-25T02:00:00Z" })).toBe("Enviada por Fulano em 24/10/2026");
+    expect(textoAutorFoto({ por: "Fulano", em: "" })).toBe("Enviada por Fulano");
+    expect(textoAutorFoto(undefined)).toBe("");
   });
   it("tira uma sugestão pela chave, sem mexer nas outras; sugestão que já saiu não dá erro", async () => {
     const a = "https://www.exemplo.com.br/a.jpg", b = "https://www.exemplo.com.br/b.jpg";

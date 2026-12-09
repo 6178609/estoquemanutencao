@@ -1,7 +1,7 @@
 /**
  * Estoque (MB52) e catálogo de materiais (Sysmat) — funções puras, testadas em testes/materiais.test.ts.
  */
-import { type FotoExterna, fotosDoCadastro } from "../fotoMaterial";
+import { type AutorFoto, autoresDoCadastro, type FotoExterna, fotosDoCadastro } from "../fotoMaterial";
 import { acharColuna, paraNumero, texto } from "./texto";
 
 type Linha = Record<string, unknown>;
@@ -160,6 +160,8 @@ export interface ItemAlmox extends ItemEstoque {
   foto: string | null;
   /** Todas as fotos do material, na ordem (a 1ª é a principal; até 8). */
   fotos: string[];
+  /** Quem enviou cada foto (por referência); só as fotos postas pelo site. */
+  fotosAutores: Record<string, AutorFoto>;
   /** PDM (tipo de material) do catálogo. */
   pdm: string;
   /** Foto do fabricante (pela referência do item), se o cadastro de fotos tem uma. */
@@ -202,7 +204,7 @@ export function montarAlmox(
       cadastro: catalogo ? situacaoCadastro(!!c, c?.status || "") : "Sem catálogo",
       sysmat: c?.sysmat || "", categoria: c?.categoria || "", subcategoria: c?.subcategoria || "", ncm: c?.ncm || "",
       descrCompleta: c?.descrCompleta || "", fabricanteRef: c?.fabricanteRef || "", status: c?.status || "",
-      substituto: c?.substituto || "", foto: fotos[0] ?? null, fotos,
+      substituto: c?.substituto || "", foto: fotos[0] ?? null, fotos, fotosAutores: autoresDoCadastro(info, fotos),
       pdm: c?.pdm || "", fotoRef: null,
       usadoEm: (usoPorMaterial.get(e.material) || []).join(", "),
     };
