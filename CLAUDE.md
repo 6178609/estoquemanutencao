@@ -116,6 +116,9 @@
   **dividido ao meio**: em cima o 1º turno, embaixo o 2º turno e o Administrativo (e o sem turno) no meio, sobre a linha (`faixasDoDia`);
   **todas** as máquinas raiz de cada turno, sem resumo "+N", para o PCP ver todas as máquinas que vão parar (pedido do usuário, 09/12/2026; quadros com a altura do dia
   mais cheio do período); tocar na máquina abre a gaveta com todas as atividades dela no dia, por turno, com Editar.
+  **Compartilhar com o PCP (09/12/2026):** botões "Baixar imagem PNG" e "Gerar PDF / imprimir" desenham o calendário filtrado num
+  canvas (`calendarioImagem.ts`, sempre 7 colunas, todas as máquinas, turnos e alertas; peças comuns com a Cobertura em `folhaCanvas.ts`);
+  o PDF imprime essa mesma imagem em A4 paisagem (só a folha).
 
 ## UBM (aba `ubm`, pedido do usuário, 22/11/2026)
 - Armário kanban em campo com itens do Almox ("UBM (armário kanban)", grupo Custos e suprimentos). Spec em
